@@ -29,6 +29,14 @@ Setiap file mencatat perubahan pada satu tahap pengerjaan. Isinya menimpa atau m
   - Yang dilewati: karyawan Nonaktif/Cuti, periode yang payroll-nya sudah dibuat, dan shift yang berakhir lebih dari 7 hari lalu (data lama tidak diisi mundur).
   - Alpha tanpa check-in tetap bisa diperbaiki. `sp_setujui_pengajuan_ketidakhadiran` dan `sp_input_ketidakhadiran` **mengganti** baris Alpha itu dengan Izin/Sakit/Cuti, bukan menolaknya karena "sudah ada absensi".
   - Butuh `event_scheduler=ON`. Migration memberi peringatan bila scheduler mati.
+- `25_audit_db.sql` (migration `2026_11_29_051929`), pasangannya `25_audit_db_rollback.sql`, hasil audit database:
+  - **Keamanan.** Trigger `trg_users_password_bcrypt_insert/update` menolak password `tbl_users` yang bukan hash bcrypt (`$2y$`, 60 karakter; saat UPDATE hanya bila password diganti). CHECK `chk_users_identitas`: `id_karyawan` atau `nama` wajib ada. `trg_auto_akun_karyawan` kini menyimpan hash bcrypt terkunci, lalu aplikasi (`App\Support\AkunKaryawan`) mengisi password awal `bcrypt(NIP)`.
+  - **Penempatan & jadwal.** Event harian `ev_selesaikan_penempatan` (00:10) memanggil `sp_selesai_penempatan` untuk penempatan `Aktif` yang `tgl_selesai < CURDATE()`. `sp_rotasi_karyawan` menghapus jadwal penempatan lama setelah tanggal selesai barunya (beserta riwayatnya) bila belum ada absensi dan jadwal tidak dipakai tukar shift.
+  - **Dihapus.** `v_pertukaran_shift_snapshot`, `fn_hari_tanpa_jadwal`, `fn_hari_kerja_roster`, `fn_hitung_lembur`, `fn_profit_klien`, `tbl_mutasi_keuangan` (arus kas & profit kini murni dari invoice `Lunas` dan payroll `Sudah Lunas`), kolom `tbl_jenis_layanan.tarif_tagihan_klien` dan `tbl_invoice.biaya_bpjs`, nilai enum `'Nominal'` pada `bpjs_metode` (klien, invoice, payroll), FK tunggal `fk_laporan_absensi`, `fk_laporan_karyawan`, `fk_p2h_absensi`, `fk_p2h_karyawan` (sudah tercakup FK komposit), dan `tbl_kontrak.status` (status mengikuti penempatan).
+  - **Trigger.** `trg_mutasi_invoice_lunas` -> `trg_log_status_invoice`, `trg_mutasi_payroll_cair` -> `trg_log_status_payroll`; log INSERT/UPDATE `tbl_komponen_gaji` (`trg_komponen_gaji_log_tambah/ubah`).
+  - **Tipe & CHECK.** `tbl_invoice.total_tagihan DECIMAL(14,2)`; CHECK periode 1-12 (payroll, invoice, komponen gaji), nominal >= 0, `hari_kerja_per_bulan` 1-31, `tgl_selesai >= tgl_mulai` penempatan, `jam_lembur >= 0`.
+  - **PPh 21.** Bruto = gaji - potongan absen + tunjangan + upah back-up + lembur, untuk TER (Januari-November) maupun akumulasi setahun di Desember. `tbl_payroll.total_gaji` menjadi kolom `GENERATED STORED`.
+- `26_kode_klien_otomatis.sql` (migration `2026_11_29_060937`), pasangannya `26_kode_klien_otomatis_rollback.sql`: kode klien dibuat database, formatnya `KL` + nomor urut minimal 3 digit (`KL001` … `KL999`, lalu `KL1000`, dst.; kolom `VARCHAR(10)` cukup sampai 8 digit). Trigger `trg_klien_kode_otomatis` (BEFORE INSERT) selalu mengisi kode = nomor kode terbesar + 1, karena BEFORE INSERT belum tahu `id` AUTO_INCREMENT baris baru. Trigger `trg_klien_kode_tetap` (BEFORE UPDATE) menolak perubahan kode, dan CHECK `chk_klien_kode` menjaga formatnya. Kode klien lama dirapikan berurutan menurut `id`, dan rollback tidak mengembalikan kode lama itu.
 - **Ada dua file bernomor 14** (`14_bpjs_klien.sql` dan `14_komponen_gaji.sql`). Keduanya sudah dipanggil migration dengan nama itu. Ini riwayat dan **tidak perlu di-rename**, karena mengganti nama akan memutus migration yang merujuknya.
 - File lama tidak boleh diubah. Perubahan baru selalu ditambahkan sebagai file atau blok baru.
 
@@ -36,16 +44,16 @@ Setiap file mencatat perubahan pada satu tahap pengerjaan. Isinya menimpa atau m
 
 | File | Isi |
 |---|---|
-| `01_tabel.sql` | Struktur 38 tabel (termasuk tabel internal Laravel), lengkap dengan PRIMARY/FOREIGN KEY, indeks, FULLTEXT, CHECK constraint, kolom generated, dan partisi `tbl_log_aktivitas` |
-| `02_view.sql` | 11 view (tidak ada view yang memakai view lain) |
+| `01_tabel.sql` | Struktur 37 tabel (termasuk tabel internal Laravel), lengkap dengan PRIMARY/FOREIGN KEY, indeks, FULLTEXT, CHECK constraint, kolom generated, dan partisi `tbl_log_aktivitas` |
+| `02_view.sql` | 10 view (tidak ada view yang memakai view lain) |
 | `03_function.sql` | Function |
 | `04_procedure.sql` | Stored procedure |
 | `05_trigger.sql` | Trigger, per tabel sesuai urutan eksekusinya (`BEFORE` lalu `AFTER`, mengikuti urutan `FOLLOWS`) |
-| `06_event.sql` | Event `ev_tandai_alpha_otomatis` (setiap 15 menit), dibuat dengan `time_zone '+07:00'` supaya `NOW()` di dalamnya WIB seperti aplikasi |
+| `06_event.sql` | Event `ev_tandai_alpha_otomatis` (setiap 15 menit) dan `ev_selesaikan_penempatan` (harian 00:10), dibuat dengan `time_zone '+07:00'` supaya `NOW()` di dalamnya WIB seperti aplikasi |
 | `07_hak_akses.sql` | Salinan `Komponen/10_hak_akses_database.sql` (role per bagian + `sji_role_app`) |
 | `08_data_awal.sql` | Data wajib: `tbl_roles`, `tbl_jenis_layanan`, dan isi tabel `migrations` |
 
-Semua file diekspor dari database setelah migration terakhir (`sql/Komponen/24`) dengan `SHOW CREATE ...`. Klausa `DEFINER=` dan nilai `AUTO_INCREMENT=` dihapus supaya bisa diimpor oleh user MySQL mana pun di komputer lain. Teks `SQL SECURITY DEFINER` pada view dan routine tetap ada. Itu mode keamanan, bukan nama user. Setiap file diawali `SET NAMES utf8mb4`, karena klien `mysql` di Windows memakai charset `cp850` bila tidak diatur.
+Semua file diekspor dari database setelah migration terakhir (`sql/Komponen/25`) dengan `SHOW CREATE ...`. Klausa `DEFINER=` dan nilai `AUTO_INCREMENT=` dihapus supaya bisa diimpor oleh user MySQL mana pun di komputer lain. Teks `SQL SECURITY DEFINER` pada view dan routine tetap ada. Itu mode keamanan, bukan nama user. Setiap file diawali `SET NAMES utf8mb4`, karena klien `mysql` di Windows memakai charset `cp850` bila tidak diatur.
 
 > **Setiap kali ada migration baru, ekspor ulang `final/`.** Ekspor sebelumnya sempat tertinggal dari database (masih berisi `trg_cegah_absen_ganda`, belum berisi `tbl_koreksi_check_out`, kolom backup shift, dan `fn_gaji_pokok_berlaku`), sehingga instalasi lewat Cara A menghasilkan skema lama.
 
@@ -94,6 +102,17 @@ php artisan migrate
 ```
 
 Migration menjalankan seluruh riwayat `Komponen/` secara berurutan. Hasil akhirnya sama dengan `final/`.
+
+## Database test (`db_sji_uji`)
+
+Test yang memakai MySQL (`tests/Concerns/MemakaiDatabaseSji`) membaca nama database dari `DB_SJI_TEST_DATABASE` di `.env`. Bila kosong, test memakai `db_sji` sehingga data uji ikut tertulis ke database utama. Siapkan salinan terpisah:
+
+```bash
+mysql -u root -p -e "CREATE DATABASE db_sji_uji CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+# impor sql/final/01 ... 08 ke db_sji_uji dengan urutan seperti bagian Instalasi baru
+```
+
+Lalu isi `.env`: `DB_SJI_TEST_DATABASE=db_sji_uji` (contohnya ada di `.env.example`). Setiap ada migration baru, jalankan juga pada database uji: `php artisan migrate --database=mysql` dengan `DB_DATABASE=db_sji_uji`.
 
 ## Dokumentasi terkait
 

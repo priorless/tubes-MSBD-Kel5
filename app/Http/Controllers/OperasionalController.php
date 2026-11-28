@@ -104,7 +104,6 @@ class OperasionalController extends Controller
 
         return view('operasional.penempatan.show', [
             'penempatan' => $data,
-            'kontrak' => DB::table('tbl_kontrak')->where('id_penempatan', $penempatan)->orderByDesc('id')->first(['status']),
             'jadwalBulanIni' => $jadwalBulanIni,
             'namaBulan' => $awalBulan->locale('id')->translatedFormat('F Y'),
             'riwayatKaryawan' => DB::table('tbl_penempatan as p')

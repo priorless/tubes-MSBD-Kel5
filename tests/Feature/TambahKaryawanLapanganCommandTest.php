@@ -5,12 +5,13 @@ namespace Tests\Feature;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 /**
  * Perintah sji:tambah-karyawan-lapangan. Tabel & trigger SQLite di sini meniru skema db_sji:
- * trigger membuat akun login (username = NIP, password = SHA-256 hex dari NIP).
+ * trigger membuat akun login (username = NIP), lalu aplikasi mengisi password awal bcrypt(NIP).
  */
 class TambahKaryawanLapanganCommandTest extends TestCase
 {
@@ -62,6 +63,7 @@ class TambahKaryawanLapanganCommandTest extends TestCase
             $table->unsignedInteger('id_karyawan')->nullable()->unique();
             $table->string('username', 50)->unique();
             $table->string('password');
+            $table->boolean('must_change_password')->default(true);
             $table->unsignedInteger('id_role');
             $table->string('status')->default('Aktif');
         });
@@ -69,13 +71,13 @@ class TambahKaryawanLapanganCommandTest extends TestCase
         DB::table('tbl_roles')->insert(['id' => 4, 'nama_role' => 'Karyawan Lapangan']);
         DB::table('tbl_jenis_layanan')->insert(['id' => 1, 'nama_layanan' => 'Satpam']);
 
-        // Tiruan trg_auto_akun_karyawan (SQLite tidak punya SHA2, jadi hash diisi penanda yang sama untuk diperiksa).
+        // Tiruan trg_auto_akun_karyawan: password awal berupa hash terkunci, diganti aplikasi (AkunKaryawan).
         DB::unprepared("
             CREATE TRIGGER trg_auto_akun_karyawan AFTER INSERT ON tbl_karyawan
             WHEN NEW.kategori = 'Lapangan'
             BEGIN
                 INSERT INTO tbl_users (id_karyawan, username, password, id_role)
-                VALUES (NEW.id, NEW.nip, 'sha256:' || NEW.nip, (SELECT id FROM tbl_roles WHERE nama_role = 'Karyawan Lapangan'));
+                VALUES (NEW.id, NEW.nip, 'terkunci', (SELECT id FROM tbl_roles WHERE nama_role = 'Karyawan Lapangan'));
             END
         ");
     }
@@ -93,6 +95,8 @@ class TambahKaryawanLapanganCommandTest extends TestCase
         $akun = DB::table('tbl_users')->where('id_karyawan', $karyawan->id)->first();
         $this->assertSame('SJI1001', $akun->username);
         $this->assertSame(4, (int) $akun->id_role);
+        $this->assertTrue(Hash::check('SJI1001', $akun->password), 'Password awal = bcrypt(NIP).');
+        $this->assertTrue((bool) $akun->must_change_password);
     }
 
     public function test_data_tidak_valid_ditolak_tanpa_menyimpan_apa_pun(): void

@@ -57,7 +57,6 @@
                 <div><dt class="text-gray-500">Mulai</dt><dd class="text-gray-800">{{ $tanggal($penempatan->tgl_mulai) }}</dd></div>
                 <div><dt class="text-gray-500">Selesai</dt><dd class="text-gray-800">{{ $tanggal($penempatan->tgl_selesai) }}</dd></div>
                 <div><dt class="text-gray-500">Status penempatan</dt><dd><span class="badge badge-{{ $warna }}">{{ $label }}</span></dd></div>
-                <div><dt class="text-gray-500">Status kontrak</dt><dd class="text-gray-800">{{ $kontrak->status ?? 'Belum ada kontrak' }}</dd></div>
             </dl>
         </section>
     </div>

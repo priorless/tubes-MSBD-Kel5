@@ -170,7 +170,7 @@
             </span>
         </a>
 
-        <nav class="flex-1 space-y-6 overflow-y-auto px-3 py-6" aria-label="Menu utama">
+        <nav id="sidebarMenu" class="flex-1 space-y-6 overflow-y-auto px-3 py-6" aria-label="Menu utama">
             @foreach ($menu as $grup => $itemMenu)
                 <div>
                     <p class="px-3 text-xs font-semibold tracking-wider text-blue-300/70 uppercase">{{ $grup }}</p>
@@ -267,6 +267,19 @@
         document.querySelectorAll('[data-sidebar-open]').forEach((el) => el.addEventListener('click', () => setTerbuka(true)));
         document.querySelectorAll('[data-sidebar-close]').forEach((el) => el.addEventListener('click', () => setTerbuka(false)));
         document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setTerbuka(false); });
+        const menu = document.getElementById('sidebarMenu');
+        if (menu) {
+            const kunci = 'sji.sidebar.scroll';
+            try {
+                const tersimpan = sessionStorage.getItem(kunci);
+                if (tersimpan !== null) {
+                    menu.scrollTop = Number(tersimpan);
+                }
+            } catch (e) {}
+            window.addEventListener('pagehide', () => {
+                try { sessionStorage.setItem(kunci, String(menu.scrollTop)); } catch (e) {}
+            });
+        }
         document.querySelectorAll('[data-flash-close]').forEach((el) => el.addEventListener('click', () => el.closest('[role="alert"]').remove()));
     })();
 </script>

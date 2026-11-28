@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Hrd\KaryawanController;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 use Throwable;
@@ -33,7 +35,7 @@ class HrdModulTest extends TestCase
         }
 
         DB::beginTransaction();
-        Storage::fake('public');
+        Storage::fake(KaryawanController::DISK_FOTO);
 
         // Semua route HRD wajib login sebagai role HRD; akun ini ikut di-rollback di tearDown().
         $this->actingAs(User::factory()->withRole(Role::Hrd)->create());
@@ -66,12 +68,14 @@ class HrdModulTest extends TestCase
 
         $karyawan = DB::table('tbl_karyawan')->where('nip', 'TST-001')->first();
         $this->assertSame('Tersedia', $karyawan->status);
-        $this->assertTrue(Storage::disk('public')->exists($karyawan->foto));
+        $this->assertTrue(Storage::disk(KaryawanController::DISK_FOTO)->exists($karyawan->foto));
 
         $akun = DB::table('tbl_users')->where('id_karyawan', $karyawan->id)->get();
         $this->assertCount(1, $akun);
         $this->assertSame('TST-001', $akun[0]->username);
-        $this->assertSame(hash('sha256', 'TST-001'), $akun[0]->password, 'Akun harus berasal dari trigger (SHA2), bukan bcrypt PHP.');
+        // Akun dibuat trigger (hash bcrypt terkunci), lalu aplikasi mengisi password awal bcrypt(NIP) (sql/Komponen/25).
+        $this->assertTrue(Hash::check('TST-001', $akun[0]->password));
+        $this->assertTrue((bool) $akun[0]->must_change_password);
         $this->assertDatabaseMissing('tbl_users', ['username' => 'tidakbolehdipakai']);
     }
 
@@ -85,7 +89,7 @@ class HrdModulTest extends TestCase
         $response->assertRedirect(route('hrd.karyawan.create'));
         $response->assertSessionHas('error', 'Operasi ditolak oleh aturan database: Karyawan Lapangan wajib dipilih jenis layanannya');
         $this->assertDatabaseMissing('tbl_karyawan', ['nip' => 'TST-001']);
-        $this->assertEmpty(Storage::disk('public')->allFiles(), 'Foto harus dihapus bila insert ditolak.');
+        $this->assertEmpty(Storage::disk(KaryawanController::DISK_FOTO)->allFiles(), 'Foto harus dihapus bila insert ditolak.');
     }
 
     public function test_tambah_karyawan_internal_ditolak_validasi_dan_tidak_membuat_akun_staf(): void

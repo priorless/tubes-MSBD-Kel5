@@ -53,7 +53,6 @@ class AkhiriPenempatanTest extends TestCase
         $penempatan = DB::table('tbl_penempatan')->where('id', $idPenempatan)->first();
         $this->assertSame('Selesai', $penempatan->status);
         $this->assertSame($tglSelesai, $penempatan->tgl_selesai);
-        $this->assertSame('Selesai', DB::table('tbl_kontrak')->where('id_penempatan', $idPenempatan)->value('status'));
         $this->assertSame('Tersedia', DB::table('tbl_karyawan')->where('id', $idKaryawan)->value('status'));
     }
 
