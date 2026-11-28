@@ -110,7 +110,7 @@ GRANT SELECT ON v_riwayat_jadwal_kerja TO 'sji_role_operasional';
 -- ------------------------------------------------------------
 -- Keuangan — payroll, invoice, buku kas
 -- Payroll dan invoice TIDAK bisa diubah langsung: wajib lewat procedure/trigger.
--- Fungsi hari roster (fn_hari_kerja_roster[_klien], fn_hari_tanpa_jadwal[_klien], fn_status_roster,
+-- Fungsi hari roster (fn_hari_kerja_roster_klien, fn_hari_tanpa_jadwal_klien, fn_status_roster,
 -- fn_hari_kerja_kontrak, fn_hari_wajib_roster, fn_total_hari_wajib_roster) sengaja tanpa GRANT:
 -- hanya dipanggil dari sp_generate_payroll_bulanan/sp_generate_invoice_klien (SQL SECURITY DEFINER).
 -- ------------------------------------------------------------

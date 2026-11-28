@@ -1,6 +1,6 @@
 -- ============================================================
 -- sql/final/03_function.sql — Function
--- Diekspor dari database db_sji (MySQL 8) setelah migration terakhir (sql/Komponen/26). DEFINER dihapus agar bisa
+-- Diekspor dari database db_sji (MySQL 8) setelah migration terakhir (sql/Komponen/27). DEFINER dihapus agar bisa
 -- diimpor di komputer lain. Urutan impor: lihat sql/README.md.
 -- ============================================================
 
@@ -85,7 +85,7 @@ CREATE FUNCTION `fn_hari_tanpa_jadwal_klien`(p_id_karyawan INT, p_id_klien INT, 
     READS SQL DATA
 BEGIN
   -- Hari dalam masa penempatan yang belum punya baris jadwal (Kerja maupun Libur). Baris jadwal di luar masa
-  -- penempatannya (sisa sebelum penempatan diperpendek oleh rotasi) tidak dihitung, sama dengan fn_hari_kerja_roster.
+  -- penempatannya (sisa sebelum penempatan diperpendek oleh rotasi) tidak dihitung, sama dengan fn_hari_kerja_roster_klien.
   -- Hari ketika karyawan bertugas sebagai pengganti (backup shift) juga tidak dihitung: hari itu dibayar upah_backup.
   RETURN (
     WITH RECURSIVE hari AS (

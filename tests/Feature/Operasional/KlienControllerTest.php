@@ -209,6 +209,7 @@ class KlienControllerTest extends TestCase
             ->assertOk()
             ->assertSeeTextInOrder(['Informasi perusahaan', 'Kode Klien', 'Kontak perusahaan', 'Nama Penanggung Jawab (PIC)', 'Status kerja sama'])
             ->assertSeeText('Kode klien dibuat otomatis dan tidak dapat diubah.')
+            ->assertSeeText('gaji pokok karyawan yang ditempatkan di klien ini (tanpa lembur, tidak dikurangi potongan absensi)')
             ->assertDontSee('name="kode_klien"', false)
             ->assertDontSeeText('1. Informasi perusahaan')
             ->assertDontSeeText('Orang yang dihubungi untuk urusan penempatan')
@@ -326,7 +327,7 @@ class KlienControllerTest extends TestCase
         $this->assertDatabaseHas('tbl_klien', ['nama_perusahaan' => 'PT KL020', 'bpjs_metode' => 'Persentase', 'bpjs_nilai' => 4.5]);
         $this->get(route('operasional.klien.show', 1))
             ->assertOk()
-            ->assertSeeTextInOrder(['BPJS', '4,5% dari gaji']);
+            ->assertSeeTextInOrder(['BPJS', '4,5% × gaji pokok']);
     }
 
     public function test_bpjs_can_be_changed_and_cleared_from_the_edit_form(): void
@@ -342,7 +343,7 @@ class KlienControllerTest extends TestCase
             ->assertSee('value="Persentase" class="form-check" data-bpjs-metode checked', false)
             ->assertDontSee('value="Nominal"', false)
             ->assertSee('value="3', false);
-        $this->get(route('operasional.klien.show', 1))->assertSeeTextInOrder(['BPJS', '3% dari gaji']);
+        $this->get(route('operasional.klien.show', 1))->assertSeeTextInOrder(['BPJS', '3% × gaji pokok']);
 
         $this->put(route('operasional.klien.update', 1), [...$inputAlpha, 'bpjs_metode' => 'Persentase', 'bpjs_nilai' => '5'])->assertSessionHasNoErrors();
         $this->assertDatabaseHas('tbl_klien', ['id' => 1, 'bpjs_metode' => 'Persentase', 'bpjs_nilai' => 5]);

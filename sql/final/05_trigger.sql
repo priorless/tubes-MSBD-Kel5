@@ -1,6 +1,6 @@
 -- ============================================================
 -- sql/final/05_trigger.sql — Trigger
--- Diekspor dari database db_sji (MySQL 8) setelah migration terakhir (sql/Komponen/26). DEFINER dihapus agar bisa
+-- Diekspor dari database db_sji (MySQL 8) setelah migration terakhir (sql/Komponen/27). DEFINER dihapus agar bisa
 -- diimpor di komputer lain. Urutan impor: lihat sql/README.md.
 -- ============================================================
 

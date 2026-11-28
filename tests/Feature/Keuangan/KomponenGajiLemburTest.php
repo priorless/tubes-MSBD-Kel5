@@ -54,7 +54,7 @@ class KomponenGajiLemburTest extends TestCase
             ->assertSee('Rp 115.607')
             ->assertSee('3 jam lembur')
             ->assertSee('Rp 160.000')
-            ->assertSee('4% dari gaji');
+            ->assertSee('4% × gaji pokok');
 
         // Generate Payroll menghasilkan angka yang sama dengan halaman Komponen Gaji.
         $this->catatPeriodeUji(self::BULAN, self::TAHUN);

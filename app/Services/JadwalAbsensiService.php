@@ -139,7 +139,7 @@ class JadwalAbsensiService
     /**
      * Roster harian karyawan dari tbl_jadwal_kerja (untuk Jadwal Saya dan hitungan hari wajib).
      * Penempatan dipilih berdasarkan masa berlakunya pada tanggal itu (apa pun status saat ini), sama
-     * dengan fn_hari_kerja_roster. Status: Kerja | Backup | Digantikan | Libur | Belum Dijadwalkan | Tanpa Penempatan.
+     * dengan fn_hari_kerja_roster_klien. Status: Kerja | Backup | Digantikan | Libur | Belum Dijadwalkan | Tanpa Penempatan.
      * Hari wajib = Kerja + Backup.
      *
      * @return list<array{tanggal: string, status: string, shift: string|null, klien: string|null, rekan: string|null}>

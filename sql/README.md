@@ -37,6 +37,7 @@ Setiap file mencatat perubahan pada satu tahap pengerjaan. Isinya menimpa atau m
   - **Tipe & CHECK.** `tbl_invoice.total_tagihan DECIMAL(14,2)`; CHECK periode 1-12 (payroll, invoice, komponen gaji), nominal >= 0, `hari_kerja_per_bulan` 1-31, `tgl_selesai >= tgl_mulai` penempatan, `jam_lembur >= 0`.
   - **PPh 21.** Bruto = gaji - potongan absen + tunjangan + upah back-up + lembur, untuk TER (Januari-November) maupun akumulasi setahun di Desember. `tbl_payroll.total_gaji` menjadi kolom `GENERATED STORED`.
 - `26_kode_klien_otomatis.sql` (migration `2026_11_29_060937`), pasangannya `26_kode_klien_otomatis_rollback.sql`: kode klien dibuat database, formatnya `KL` + nomor urut minimal 3 digit (`KL001` … `KL999`, lalu `KL1000`, dst.; kolom `VARCHAR(10)` cukup sampai 8 digit). Trigger `trg_klien_kode_otomatis` (BEFORE INSERT) selalu mengisi kode = nomor kode terbesar + 1, karena BEFORE INSERT belum tahu `id` AUTO_INCREMENT baris baru. Trigger `trg_klien_kode_tetap` (BEFORE UPDATE) menolak perubahan kode, dan CHECK `chk_klien_kode` menjaga formatnya. Kode klien lama dirapikan berurutan menurut `id`, dan rollback tidak mengembalikan kode lama itu.
+- `27_selesai_penempatan_jadwal.sql` (migration `2026_11_29_063052`), pasangannya `27_selesai_penempatan_jadwal_rollback.sql`: `sp_selesai_penempatan` (tombol Akhiri Penempatan dan event `ev_selesaikan_penempatan`) kini menghapus `tbl_jadwal_kerja` beserta `tbl_jadwal_kerja_riwayat`-nya dengan `tanggal_kerja > p_tgl_selesai`, hanya bila belum ada absensi pada tanggal itu dan jadwal tidak dipakai `tbl_pertukaran_shift` (logika sama dengan `sp_rotasi_karyawan`). Komentar `fn_hari_tanpa_jadwal_klien` dirapikan (logikanya tetap). Hak akses dipasang ulang karena `DROP PROCEDURE` ikut menghapus GRANT-nya. Jadwal yang sudah terhapus tidak kembali saat rollback.
 - **Ada dua file bernomor 14** (`14_bpjs_klien.sql` dan `14_komponen_gaji.sql`). Keduanya sudah dipanggil migration dengan nama itu. Ini riwayat dan **tidak perlu di-rename**, karena mengganti nama akan memutus migration yang merujuknya.
 - File lama tidak boleh diubah. Perubahan baru selalu ditambahkan sebagai file atau blok baru.
 
@@ -53,7 +54,7 @@ Setiap file mencatat perubahan pada satu tahap pengerjaan. Isinya menimpa atau m
 | `07_hak_akses.sql` | Salinan `Komponen/10_hak_akses_database.sql` (role per bagian + `sji_role_app`) |
 | `08_data_awal.sql` | Data wajib: `tbl_roles`, `tbl_jenis_layanan`, dan isi tabel `migrations` |
 
-Semua file diekspor dari database setelah migration terakhir (`sql/Komponen/25`) dengan `SHOW CREATE ...`. Klausa `DEFINER=` dan nilai `AUTO_INCREMENT=` dihapus supaya bisa diimpor oleh user MySQL mana pun di komputer lain. Teks `SQL SECURITY DEFINER` pada view dan routine tetap ada. Itu mode keamanan, bukan nama user. Setiap file diawali `SET NAMES utf8mb4`, karena klien `mysql` di Windows memakai charset `cp850` bila tidak diatur.
+Semua file diekspor dari database setelah migration terakhir (`sql/Komponen/27`) dengan `SHOW CREATE ...`. Klausa `DEFINER=` dan nilai `AUTO_INCREMENT=` dihapus supaya bisa diimpor oleh user MySQL mana pun di komputer lain. Teks `SQL SECURITY DEFINER` pada view dan routine tetap ada. Itu mode keamanan, bukan nama user. Setiap file diawali `SET NAMES utf8mb4`, karena klien `mysql` di Windows memakai charset `cp850` bila tidak diatur.
 
 > **Setiap kali ada migration baru, ekspor ulang `final/`.** Ekspor sebelumnya sempat tertinggal dari database (masih berisi `trg_cegah_absen_ganda`, belum berisi `tbl_koreksi_check_out`, kolom backup shift, dan `fn_gaji_pokok_berlaku`), sehingga instalasi lewat Cara A menghasilkan skema lama.
 
@@ -62,6 +63,39 @@ Semua file diekspor dari database setelah migration terakhir (`sql/Komponen/25`)
 `08_data_awal.sql` sengaja menyertakan isi tabel `migrations`. Dengan begitu `php artisan migrate` setelah impor tidak menjalankan ulang migration yang perubahannya sudah ada di `final/`.
 
 ## Instalasi baru
+
+### Cara termudah — satu file `sql/db_sji_kosong.sql`
+
+`sql/db_sji_kosong.sql` berisi seluruh `final/` dengan urutan impor yang benar (01, 03, 02, 04, 05, 06, 07, 08): skema lengkap dengan CHECK constraint, view, function, procedure, trigger, event, hak akses, data awal (`tbl_roles`, `tbl_jenis_layanan`, `migrations`), dan **satu akun CEO awal**. Tidak ada data transaksi dan tidak ada `DEFINER`. File ini juga memasang `sql_mode` yang sama dengan koneksi Laravel, supaya routine dan trigger yang dibuat berperilaku sama dengan hasil `php artisan migrate`.
+
+```bash
+mysql -u root -e "CREATE DATABASE db_sji CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+mysql -u root --comments db_sji < sql/db_sji_kosong.sql
+```
+
+Di phpMyAdmin: buat database baru (collation `utf8mb4_unicode_ci`), pilih database itu, buka tab **Import**, lalu pilih `sql/db_sji_kosong.sql`.
+
+Akun awal untuk login pertama:
+
+| Username | Password awal | Role |
+|---|---|---|
+| `ceo` | `CeoSji#Awal2026` | CEO |
+
+Password ini hanya password awal untuk instalasi baru, bukan password asli siapa pun. Aplikasi **wajib** meminta password diganti saat login pertama (`must_change_password = 1`). Akun HRD, Operasional, dan Keuangan dibuat CEO lewat Manajemen User.
+
+Diuji 29-11-2026: diimpor ke database baru `db_sji_cek` dan hasilnya 37 tabel, 54 FK, 29 CHECK (`SELECT COUNT(*) FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA='db_sji_cek'`), 10 view, 20 function, 13 procedure, 35 trigger, dan 2 event. `mysqldump --no-data --routines --triggers --events` dari database itu identik dengan `db_sji` (di luar jam mulai event). Semua view bisa dijalankan dan password akun CEO cocok.
+
+> **Peringatan bagian 07 tetap berlaku** (lihat di atas): impor file ini ke database **selain** database aplikasi akan mencabut hak role atas database aplikasi. Setelah menguji di database lain, pulihkan dengan `php artisan tinker --execute 'App\Support\SqlKomponen::pasangHakAkses();'`.
+
+> **File ini dibuat ulang dari `final/`, jangan diedit manual.** Setiap kali `final/` diekspor ulang, gabungkan lagi file ini supaya isinya sama.
+
+#### Pengumpulan tugas: jangan pakai export phpMyAdmin
+
+Export bawaan phpMyAdmin **tidak membawa CHECK constraint**, sehingga hasilnya kehilangan 29 CHECK yang menjaga data. Untuk pengumpulan, pakai `sql/db_sji_kosong.sql`, atau ekspor dengan `mysqldump`:
+
+```bash
+mysqldump -u root --routines --events --triggers db_sji > db_sji.sql
+```
 
 ### Cara A — dari `final/` (cepat)
 
@@ -92,7 +126,7 @@ Langkah berikutnya:
 
 Aktifkan event scheduler supaya Alpha otomatis tercatat: `SET GLOBAL event_scheduler = ON;`, atau tambahkan `event_scheduler=ON` di `my.ini` agar tetap aktif setelah restart. Status sertifikat tidak butuh event karena dihitung saat dibaca oleh view `v_sertifikat_karyawan`.
 
-Cara ini sudah diuji pada 27-11-2026. File 01–06 dan 08 diimpor ke database kosong dengan urutan di atas (07 dilewati, lihat peringatan di atas). Hasilnya, `mysqldump --no-data --routines --triggers --events` dari database itu **identik** dengan db_sji: 38 tabel, 11 view, 37 routine, 29 trigger, 1 event, 17 CHECK, 58 FK, 136 indeks, dan 5 partisi. Semua view bisa dijalankan, dan `sp_generate_payroll_bulanan` serta `sp_tandai_alpha_otomatis` berjalan tanpa error.
+Isi Cara A sama dengan `sql/db_sji_kosong.sql` (file gabungan dari 01–08 yang sama, ditambah akun CEO awal); hasil ujinya pada 29-11-2026 tertulis di bagian sebelumnya: 37 tabel, 54 FK, 29 CHECK, 10 view, 20 function, 13 procedure, 35 trigger, 2 event, identik dengan db_sji. Kalau mengimpor per file seperti di atas, tidak ada akun login; buat akun pertama sendiri.
 
 ### Cara B — dari migration (riwayat lengkap)
 

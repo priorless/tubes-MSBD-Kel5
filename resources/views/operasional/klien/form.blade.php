@@ -105,7 +105,7 @@
 
             <div class="border-t border-gray-200 pt-4">
                 <h3 class="font-semibold text-gray-800">Pengaturan BPJS</h3>
-                <p class="form-hint">Nilai default BPJS klien. Dipotong dari gaji karyawan yang ditempatkan di klien ini (setelah potongan absensi) dan ditagihkan dengan nilai yang sama pada invoice klien.</p>
+                <p class="form-hint">Potongan BPJS = persentase &times; gaji pokok karyawan yang ditempatkan di klien ini (tanpa lembur, tidak dikurangi potongan absensi). Nilainya dipotong dari gaji karyawan dan ditagihkan sama besar pada invoice klien.</p>
             </div>
             @if ($bpjsTersedia)
                 @php

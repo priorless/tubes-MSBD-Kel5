@@ -1,6 +1,6 @@
 -- ============================================================
 -- sql/final/04_procedure.sql — Stored procedure
--- Diekspor dari database db_sji (MySQL 8) setelah migration terakhir (sql/Komponen/26). DEFINER dihapus agar bisa
+-- Diekspor dari database db_sji (MySQL 8) setelah migration terakhir (sql/Komponen/27). DEFINER dihapus agar bisa
 -- diimpor di komputer lain. Urutan impor: lihat sql/README.md.
 -- ============================================================
 
@@ -743,6 +743,19 @@ BEGIN
 
     UPDATE tbl_penempatan SET status = 'Selesai', tgl_selesai = p_tgl_selesai
     WHERE id = p_id_penempatan;
+    -- Jadwal setelah tanggal selesai dihapus (beserta riwayat perubahannya) bila belum ada absensi pada tanggal
+    -- itu dan jadwal tidak dipakai pengajuan tukar shift; logika sama dengan sp_rotasi_karyawan.
+    DELETE r FROM tbl_jadwal_kerja_riwayat r
+      JOIN tbl_jadwal_kerja j ON j.id = r.id_jadwal_kerja
+    WHERE j.id_penempatan = p_id_penempatan
+      AND j.tanggal_kerja > p_tgl_selesai
+      AND NOT EXISTS (SELECT 1 FROM tbl_absensi a WHERE a.id_penempatan = j.id_penempatan AND a.tgl = j.tanggal_kerja)
+      AND NOT EXISTS (SELECT 1 FROM tbl_pertukaran_shift ps WHERE ps.id_jadwal_pengaju = j.id);
+    DELETE j FROM tbl_jadwal_kerja j
+    WHERE j.id_penempatan = p_id_penempatan
+      AND j.tanggal_kerja > p_tgl_selesai
+      AND NOT EXISTS (SELECT 1 FROM tbl_absensi a WHERE a.id_penempatan = j.id_penempatan AND a.tgl = j.tanggal_kerja)
+      AND NOT EXISTS (SELECT 1 FROM tbl_pertukaran_shift ps WHERE ps.id_jadwal_pengaju = j.id);
     -- Kembali Tersedia hanya bila tidak ada penempatan Aktif lain untuk karyawan ini.
     UPDATE tbl_karyawan SET status = 'Tersedia'
     WHERE id = v_karyawan

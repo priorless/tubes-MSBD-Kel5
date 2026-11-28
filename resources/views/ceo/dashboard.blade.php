@@ -55,7 +55,7 @@
                     <canvas id="arusKasChart" role="img" aria-label="Grafik pemasukan dan pengeluaran per bulan"></canvas>
                 </div>
             @else
-                <p class="text-gray-500">Belum ada mutasi keuangan yang tercatat.</p>
+                <p class="text-gray-500">Belum ada transaksi keuangan yang tercatat.</p>
             @endif
         </div>
     </div>
