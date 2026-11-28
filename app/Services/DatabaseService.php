@@ -133,16 +133,6 @@ class DatabaseService
         DB::statement('CALL sp_selesai_penempatan(?, ?)', [$idPenempatan, $tglSelesai]);
     }
 
-    /**
-     * View v_monitoring_sebaran_operasional.
-     *
-     * @return Collection<int, object>
-     */
-    public static function getMonitoringSebaranOperasional(): Collection
-    {
-        return DB::table('v_monitoring_sebaran_operasional')->orderBy('sisa_hari_kontrak')->get();
-    }
-
     /*
     |--------------------------------------------------------------------------
     | Modul Keuangan
@@ -177,79 +167,11 @@ class DatabaseService
         DB::statement('CALL sp_update_status_bayar(?, ?, ?)', [$jenis, $id, $tanggal]);
     }
 
-    /**
-     * View v_slip_gaji_detail.
-     *
-     * @return Collection<int, object>
-     */
-    public static function getSlipGajiDetail(?int $bulan = null, ?int $tahun = null): Collection
-    {
-        return DB::table('v_slip_gaji_detail')
-            ->when($bulan !== null, fn ($query) => $query->where('periode_bulan', $bulan))
-            ->when($tahun !== null, fn ($query) => $query->where('periode_tahun', $tahun))
-            ->orderBy('nama')
-            ->get();
-    }
-
-    /**
-     * Function fn_hitung_lembur.
-     */
-    public static function getHitungLembur(int $jamLembur): float
-    {
-        $result = DB::selectOne('SELECT fn_hitung_lembur(?) AS nominal', [$jamLembur]);
-
-        return (float) ($result->nominal ?? 0);
-    }
-
-    /**
-     * Function fn_hitung_potongan_absen.
-     */
-    public static function getHitungPotonganAbsen(float $gajiPokok, int $hariKerja, int $jumlahAbsen): float
-    {
-        $result = DB::selectOne('SELECT fn_hitung_potongan_absen(?, ?, ?) AS nominal', [$gajiPokok, $hariKerja, $jumlahAbsen]);
-
-        return (float) ($result->nominal ?? 0);
-    }
-
-    /**
-     * Function fn_total_piutang: total invoice berstatus Belum Lunas.
-     */
-    public static function getTotalPiutang(): float
-    {
-        $result = DB::selectOne('SELECT fn_total_piutang() AS total');
-
-        return (float) ($result->total ?? 0);
-    }
-
     /*
     |--------------------------------------------------------------------------
     | Modul Tenaga Kerja
     |--------------------------------------------------------------------------
     */
-
-    /**
-     * View v_rekap_absensi_pribadi untuk satu karyawan.
-     *
-     * @return Collection<int, object>
-     */
-    public static function getRekapAbsensiPribadi(int $idKaryawan): Collection
-    {
-        return DB::table('v_rekap_absensi_pribadi')
-            ->where('id_karyawan', $idKaryawan)
-            ->orderByDesc('tahun')
-            ->orderByDesc('bulan')
-            ->get();
-    }
-
-    /**
-     * Function fn_hitung_jam_kerja.
-     */
-    public static function getHitungJamKerja(string $jamMasuk, string $jamKeluar): int
-    {
-        $result = DB::selectOne('SELECT fn_hitung_jam_kerja(?, ?) AS jam', [$jamMasuk, $jamKeluar]);
-
-        return (int) ($result->jam ?? 0);
-    }
 
     /*
     |--------------------------------------------------------------------------

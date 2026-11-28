@@ -1,6 +1,6 @@
 -- ============================================================
 -- sql/final/04_procedure.sql — Stored procedure
--- Diekspor dari database db_sji (MySQL 8) setelah migration terakhir (sql/Komponen/24). DEFINER dihapus agar bisa
+-- Diekspor dari database db_sji (MySQL 8) setelah migration terakhir (sql/Komponen/26). DEFINER dihapus agar bisa
 -- diimpor di komputer lain. Urutan impor: lihat sql/README.md.
 -- ============================================================
 
@@ -289,11 +289,11 @@ BEGIN
 
   INSERT INTO tbl_invoice
     (nomor_invoice, id_klien, periode_bulan, periode_tahun, jumlah_tenaga,
-     bpjs_metode, bpjs_nilai, biaya_bpjs, sub_total, persen_fee, management_fee, ppn, total_tagihan)
+     bpjs_metode, bpjs_nilai, sub_total, persen_fee, management_fee, ppn, total_tagihan)
   VALUES
     -- LPAD minimal 3 digit tanpa memotong id klien >= 1000 (LPAD(1101, 3) = '110' akan bentrok dengan klien 1102).
     (CONCAT('INV-', p_tahun, '-', LPAD(p_bulan, 2, '0'), '-', LPAD(p_id_klien, GREATEST(3, CHAR_LENGTH(p_id_klien)), '0')),
-     p_id_klien, p_bulan, p_tahun, 0, v_bpjs_metode, v_bpjs_nilai, 0, 0, v_persen, 0, 0, 0);
+     p_id_klien, p_bulan, p_tahun, 0, v_bpjs_metode, v_bpjs_nilai, 0, v_persen, 0, 0, 0);
   SET v_id_invoice = LAST_INSERT_ID();
 
   INSERT INTO tbl_invoice_detail
@@ -406,6 +406,7 @@ BEGIN
                AND p.tgl_mulai <= v_akhir
                AND (p.tgl_selesai IS NULL OR p.tgl_selesai >= v_awal)))
     ORDER BY k.id;
+  -- total_gaji kolom GENERATED STORED (tidak diisi di INSERT).
   -- Hanya FETCH yang memicu handler ini; pencarian kontrak memakai handler sendiri di bawah.
   DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_done = 1;
   DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
@@ -520,12 +521,12 @@ BEGIN
           SET v_bpjs_nilai = NULL;
         END IF;
 
-        -- PPh 21
-        SET v_bruto = v_gaji + v_tunjangan + v_backup + v_lembur;
+        -- PPh 21: bruto = gaji - potongan absen + tunjangan + upah back-up + lembur (TER Jan-Nov dan setahun Desember).
+        SET v_bruto = v_gaji - v_potongan + v_tunjangan + v_backup + v_lembur;
         IF p_bulan < 12 THEN
           SET v_pph21 = ROUND(v_bruto * fn_tarif_ter_a(v_bruto) / 100, 0);
         ELSE
-          SELECT COALESCE(SUM(gaji_pokok + komponen_tunjangan + upah_backup + total_lembur), 0),
+          SELECT COALESCE(SUM(gaji_pokok - potongan_absen + komponen_tunjangan + upah_backup + total_lembur), 0),
                  COALESCE(SUM(pph21), 0), COUNT(*)
           INTO v_bruto_setahun, v_pph_sebelumnya, v_jumlah_bulan
           FROM tbl_payroll
@@ -541,12 +542,11 @@ BEGIN
         INSERT INTO tbl_payroll
           (id_karyawan, periode_bulan, periode_tahun, gaji_pokok, total_lembur, potongan_absen,
            komponen_tunjangan, upah_backup, potongan_pinjaman, pph21,
-           hari_wajib, hari_masuk, hari_absen, id_klien_bpjs, bpjs_metode, bpjs_nilai, potongan_bpjs, total_gaji)
+           hari_wajib, hari_masuk, hari_absen, id_klien_bpjs, bpjs_metode, bpjs_nilai, potongan_bpjs)
         VALUES
           (v_id, p_bulan, p_tahun, v_gaji, v_lembur, v_potongan,
            v_tunjangan, v_backup, v_pinjaman, v_pph21,
-           v_hari_wajib, v_hari_masuk, v_hari_absen, v_id_klien, v_bpjs_metode, v_bpjs_nilai, v_potongan_bpjs,
-           v_gaji + v_tunjangan + v_backup + v_lembur - (v_potongan + v_potongan_bpjs + v_pinjaman + v_pph21));
+           v_hari_wajib, v_hari_masuk, v_hari_absen, v_id_klien, v_bpjs_metode, v_bpjs_nilai, v_potongan_bpjs);
       END IF;
     END IF;
   END LOOP;
@@ -684,9 +684,20 @@ BEGIN
     UPDATE tbl_penempatan
     SET status = 'Rotasi', tgl_selesai = DATE_SUB(p_tgl_mulai_baru, INTERVAL 1 DAY)
     WHERE id = p_id_penempatan_lama AND status = 'Aktif';
-    UPDATE tbl_kontrak
-    SET status = 'Selesai'
-    WHERE id_penempatan = p_id_penempatan_lama;
+
+    -- Jadwal penempatan lama setelah tanggal selesai barunya dihapus (beserta riwayat perubahannya) bila belum
+    -- ada absensi pada tanggal itu dan jadwal tidak dipakai pengajuan tukar shift.
+    DELETE r FROM tbl_jadwal_kerja_riwayat r
+      JOIN tbl_jadwal_kerja j ON j.id = r.id_jadwal_kerja
+    WHERE j.id_penempatan = p_id_penempatan_lama
+      AND j.tanggal_kerja > DATE_SUB(p_tgl_mulai_baru, INTERVAL 1 DAY)
+      AND NOT EXISTS (SELECT 1 FROM tbl_absensi a WHERE a.id_penempatan = j.id_penempatan AND a.tgl = j.tanggal_kerja)
+      AND NOT EXISTS (SELECT 1 FROM tbl_pertukaran_shift ps WHERE ps.id_jadwal_pengaju = j.id);
+    DELETE j FROM tbl_jadwal_kerja j
+    WHERE j.id_penempatan = p_id_penempatan_lama
+      AND j.tanggal_kerja > DATE_SUB(p_tgl_mulai_baru, INTERVAL 1 DAY)
+      AND NOT EXISTS (SELECT 1 FROM tbl_absensi a WHERE a.id_penempatan = j.id_penempatan AND a.tgl = j.tanggal_kerja)
+      AND NOT EXISTS (SELECT 1 FROM tbl_pertukaran_shift ps WHERE ps.id_jadwal_pengaju = j.id);
 
     INSERT INTO tbl_penempatan
       (id_karyawan, id_klien, lokasi_kerja, jam_datang, jam_pulang, tgl_mulai, tgl_selesai, status, dibuat_oleh)
@@ -732,8 +743,6 @@ BEGIN
 
     UPDATE tbl_penempatan SET status = 'Selesai', tgl_selesai = p_tgl_selesai
     WHERE id = p_id_penempatan;
-    UPDATE tbl_kontrak SET status = 'Selesai'
-    WHERE id_penempatan = p_id_penempatan AND status = 'Aktif';
     -- Kembali Tersedia hanya bila tidak ada penempatan Aktif lain untuk karyawan ini.
     UPDATE tbl_karyawan SET status = 'Tersedia'
     WHERE id = v_karyawan

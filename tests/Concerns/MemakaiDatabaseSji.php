@@ -217,7 +217,6 @@ trait MemakaiDatabaseSji
             'id_penempatan' => $idPenempatan,
             'gaji_pokok' => $gaji,
             'hari_kerja_per_bulan' => $hariKerja,
-            'status' => ($timpa['status'] ?? 'Aktif') === 'Aktif' ? 'Aktif' : 'Selesai',
         ]);
 
         return $idPenempatan;

@@ -47,21 +47,20 @@ class LogAktivitasTest extends TestCase
         $operasional = $this->loginSebagai(Role::Operasional);
 
         $this->post(route('operasional.klien.store'), [
-            'kode_klien' => 'TSTXLOG1',
             'nama_perusahaan' => 'Klien Log Uji',
             'alamat' => 'Jl. Uji',
             'pic_nama' => 'PIC',
             'pic_telp' => '08123456789',
             'status' => 'Aktif',
-        ])->assertRedirect(route('operasional.klien.show', (int) DB::table('tbl_klien')->where('kode_klien', 'TSTXLOG1')->value('id')));
+        ])->assertRedirect(route('operasional.klien.show', (int) DB::table('tbl_klien')->where('nama_perusahaan', 'Klien Log Uji')->value('id')));
 
-        $idKlien = (int) DB::table('tbl_klien')->where('kode_klien', 'TSTXLOG1')->value('id');
+        $idKlien = (int) DB::table('tbl_klien')->where('nama_perusahaan', 'Klien Log Uji')->value('id');
         $log = $this->log('tbl_klien', $idKlien);
 
         $this->assertCount(1, $log);
         $this->assertSame('INSERT', $log[0]->aksi);
         $this->assertSame($operasional->id, (int) $log[0]->id_user);
-        $this->assertStringContainsString('Klien baru TSTXLOG1 - Klien Log Uji', $log[0]->keterangan);
+        $this->assertMatchesRegularExpression('/Klien baru KL[0-9]{3,} - Klien Log Uji/', $log[0]->keterangan);
     }
 
     public function test_karyawan_tambah_ubah_status_dan_hapus_tercatat(): void
@@ -112,8 +111,7 @@ class LogAktivitasTest extends TestCase
         $idKaryawan = $this->buatKaryawan('Internal');
         $idPayroll = DB::table('tbl_payroll')->insertGetId([
             'id_karyawan' => $idKaryawan, 'periode_bulan' => 1, 'periode_tahun' => 2099,
-            'gaji_pokok' => 1000000, 'total_lembur' => 0, 'potongan_absen' => 0, 'total_gaji' => 1000000,
-        ]);
+            'gaji_pokok' => 1000000, 'total_lembur' => 0, 'potongan_absen' => 0, ]);
         $idInvoice = DB::table('tbl_invoice')->insertGetId([
             'nomor_invoice' => 'INV-TSTX-LOG', 'id_klien' => $this->buatKlien(), 'periode_bulan' => 1, 'periode_tahun' => 2099,
             'jumlah_tenaga' => 1, 'total_tagihan' => 2000000,
@@ -124,9 +122,6 @@ class LogAktivitasTest extends TestCase
 
         $this->assertStringContainsString('Belum Dibayar -> Sudah Lunas', $this->log('tbl_payroll', $idPayroll)[0]->keterangan);
         $this->assertStringContainsString('INV-TSTX-LOG: Belum Lunas -> Lunas', $this->log('tbl_invoice', $idInvoice)[0]->keterangan);
-        // Pencairan payroll & pelunasan invoice tidak lagi dicatat ke Mutasi Kas (sql/Komponen/16).
-        $this->assertFalse(DB::table('tbl_mutasi_keuangan')->where('referensi', 'PAYROLL-'.$idPayroll)->exists());
-        $this->assertFalse(DB::table('tbl_mutasi_keuangan')->where('referensi', 'INV-TSTX-LOG')->exists());
     }
 
     public function test_perubahan_role_akun_tercatat(): void

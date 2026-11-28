@@ -47,7 +47,7 @@ class DataKlienHrdTest extends TestCase
             ->assertSessionHas('success', 'Klien berhasil ditambahkan. Langkah berikutnya: buat penempatan karyawan untuk klien ini.');
 
         $this->assertDatabaseCount('tbl_klien', 1);
-        $this->assertDatabaseHas('tbl_klien', ['kode_klien' => 'KL020', 'nama_perusahaan' => 'PT KL020', 'status' => 'Aktif']);
+        $this->assertDatabaseHas('tbl_klien', ['kode_klien' => 'KL001', 'nama_perusahaan' => 'PT KL020', 'status' => 'Aktif']);
 
         $this->actingAs($this->operasional())
             ->get(route('operasional.klien.index'))
@@ -61,10 +61,9 @@ class DataKlienHrdTest extends TestCase
 
         $this->actingAs($this->hrd())
             ->from(route('hrd.klien.create'))
-            ->post(route('hrd.klien.store'), ['kode_klien' => 'KL001'])
+            ->post(route('hrd.klien.store'), [])
             ->assertRedirect(route('hrd.klien.create'))
             ->assertSessionHasErrors([
-                'kode_klien' => 'Kode klien sudah digunakan.',
                 'nama_perusahaan' => 'Nama perusahaan wajib diisi.',
                 'pic_telp' => 'Nomor telepon PIC wajib diisi.',
             ]);
@@ -169,8 +168,8 @@ class DataKlienHrdTest extends TestCase
     private function clientInput(string $kode): array
     {
         return [
-            'kode_klien' => $kode, 'nama_perusahaan' => 'PT '.$kode, 'alamat' => 'Jl. Baru', 'pic_nama' => 'Pak Dodi',
-            'pic_telp' => '0812', 'status' => 'Aktif',
+            'nama_perusahaan' => 'PT '.$kode, 'alamat' => 'Jl. Baru', 'pic_nama' => 'Pak Dodi',
+            'pic_telp' => '081234567890', 'status' => 'Aktif',
         ];
     }
 
@@ -182,7 +181,7 @@ class DataKlienHrdTest extends TestCase
         $this->createTables();
         DB::table('tbl_klien')->insert([
             'id' => 1, 'kode_klien' => 'KL001', 'nama_perusahaan' => 'PT Alpha', 'alamat' => 'Jl. Merdeka 1', 'pic_nama' => 'Bu Rina',
-            'pic_jabatan' => 'HRD Manager', 'pic_telp' => '0811', 'pic_email' => 'rina@alpha.test', 'status' => 'Aktif',
+            'pic_jabatan' => 'HRD Manager', 'pic_telp' => '081100000000', 'pic_email' => 'rina@alpha.test', 'status' => 'Aktif',
         ]);
         $this->createPlacement(101, $this->createEmployee('SJI001', 'Andi', $this->createService('Satpam')), 1, '2026-01-01');
     }

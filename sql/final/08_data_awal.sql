@@ -1,6 +1,6 @@
 -- ============================================================
 -- sql/final/08_data_awal.sql — Data awal: tbl_roles, tbl_jenis_layanan, migrations (agar php artisan migrate tidak mengulang migrasi)
--- Diekspor dari database db_sji (MySQL 8) setelah migration terakhir (sql/Komponen/24). DEFINER dihapus agar bisa
+-- Diekspor dari database db_sji (MySQL 8) setelah migration terakhir (sql/Komponen/25). DEFINER dihapus agar bisa
 -- diimpor di komputer lain. Urutan impor: lihat sql/README.md.
 -- ============================================================
 
@@ -16,9 +16,9 @@ INSERT INTO `tbl_roles` (`id`, `nama_role`, `deskripsi`) VALUES (5,'CEO','Monito
 UNLOCK TABLES;
 
 LOCK TABLES `tbl_jenis_layanan` WRITE;
-INSERT INTO `tbl_jenis_layanan` (`id`, `nama_layanan`, `tarif_dasar`, `tarif_tagihan_klien`, `deskripsi`) VALUES (1,'Satpam',3500000.00,4500000.00,'Layanan keamanan lingkungan');
-INSERT INTO `tbl_jenis_layanan` (`id`, `nama_layanan`, `tarif_dasar`, `tarif_tagihan_klien`, `deskripsi`) VALUES (2,'Driver',3200000.00,4200000.00,'Layanan pengemudi operasional');
-INSERT INTO `tbl_jenis_layanan` (`id`, `nama_layanan`, `tarif_dasar`, `tarif_tagihan_klien`, `deskripsi`) VALUES (3,'Cleaning Service',2800000.00,3700000.00,'Layanan kebersihan gedung');
+INSERT INTO `tbl_jenis_layanan` (`id`, `nama_layanan`, `tarif_dasar`, `deskripsi`) VALUES (1,'Satpam',3500000.00,'Layanan keamanan lingkungan');
+INSERT INTO `tbl_jenis_layanan` (`id`, `nama_layanan`, `tarif_dasar`, `deskripsi`) VALUES (2,'Driver',3200000.00,'Layanan pengemudi operasional');
+INSERT INTO `tbl_jenis_layanan` (`id`, `nama_layanan`, `tarif_dasar`, `deskripsi`) VALUES (3,'Cleaning Service',2800000.00,'Layanan kebersihan gedung');
 UNLOCK TABLES;
 
 LOCK TABLES `migrations` WRITE;

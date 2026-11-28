@@ -103,14 +103,13 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON tbl_template_jadwal_detail TO 'sji_role_
 GRANT SELECT, INSERT ON tbl_template_jadwal_penerapan TO 'sji_role_operasional';
 -- Pertukaran Shift: Operasional hanya membaca dan memutuskan (UPDATE status); pengajuan dibuat karyawan.
 GRANT SELECT, UPDATE ON tbl_pertukaran_shift TO 'sji_role_operasional';
--- JSON riwayat jadwal & snapshot tukar shift dalam bentuk kolom (Finalisasi Tahap 7).
+-- JSON riwayat jadwal dalam bentuk kolom (Finalisasi Tahap 7).
 GRANT SELECT ON v_riwayat_jadwal_kerja TO 'sji_role_operasional';
-GRANT SELECT ON v_pertukaran_shift_snapshot TO 'sji_role_operasional';
 -- Penolakan otomatis pengajuan backup shift saat penempatan berakhir dijalankan trigger (hak definer).
 
 -- ------------------------------------------------------------
 -- Keuangan — payroll, invoice, buku kas
--- Payroll, invoice, dan mutasi kas TIDAK bisa diubah langsung: wajib lewat procedure/trigger.
+-- Payroll dan invoice TIDAK bisa diubah langsung: wajib lewat procedure/trigger.
 -- Fungsi hari roster (fn_hari_kerja_roster[_klien], fn_hari_tanpa_jadwal[_klien], fn_status_roster,
 -- fn_hari_kerja_kontrak, fn_hari_wajib_roster, fn_total_hari_wajib_roster) sengaja tanpa GRANT:
 -- hanya dipanggil dari sp_generate_payroll_bulanan/sp_generate_invoice_klien (SQL SECURITY DEFINER).
@@ -125,7 +124,6 @@ GRANT SELECT ON tbl_pertukaran_shift TO 'sji_role_keuangan';
 GRANT SELECT, INSERT, UPDATE ON tbl_invoice_dokumen TO 'sji_role_keuangan';
 GRANT SELECT, INSERT, UPDATE, DELETE ON tbl_invoice_catatan TO 'sji_role_keuangan';
 GRANT SELECT, INSERT ON tbl_invoice_dokumen_riwayat TO 'sji_role_keuangan';
-GRANT SELECT ON tbl_mutasi_keuangan TO 'sji_role_keuangan';
 GRANT SELECT ON tbl_klien TO 'sji_role_keuangan';
 GRANT SELECT ON tbl_kontrak TO 'sji_role_keuangan';
 GRANT SELECT ON tbl_penempatan TO 'sji_role_keuangan';
@@ -140,7 +138,6 @@ GRANT EXECUTE ON PROCEDURE sp_generate_payroll_bulanan TO 'sji_role_keuangan';
 GRANT EXECUTE ON PROCEDURE sp_generate_invoice_klien TO 'sji_role_keuangan';
 GRANT EXECUTE ON PROCEDURE sp_update_status_bayar TO 'sji_role_keuangan';
 GRANT EXECUTE ON FUNCTION fn_total_piutang TO 'sji_role_keuangan';
-GRANT EXECUTE ON FUNCTION fn_hitung_lembur TO 'sji_role_keuangan';
 GRANT EXECUTE ON FUNCTION fn_hitung_potongan_absen TO 'sji_role_keuangan';
 
 -- ------------------------------------------------------------
@@ -151,7 +148,6 @@ GRANT SELECT ON tbl_penempatan TO 'sji_role_ceo';
 GRANT SELECT ON tbl_kontrak TO 'sji_role_ceo';
 GRANT SELECT ON tbl_payroll TO 'sji_role_ceo';
 GRANT SELECT ON tbl_invoice TO 'sji_role_ceo';
-GRANT SELECT ON tbl_mutasi_keuangan TO 'sji_role_ceo';
 GRANT SELECT ON tbl_jenis_layanan TO 'sji_role_ceo';
 GRANT SELECT (id, nip, nama, kategori, id_jenis_layanan, gaji_pokok, status, tgl_masuk)
   ON tbl_karyawan TO 'sji_role_ceo';
@@ -165,7 +161,6 @@ GRANT SELECT ON tbl_jadwal_kerja TO 'sji_role_ceo';
 GRANT SELECT ON tbl_template_jadwal TO 'sji_role_ceo';
 GRANT SELECT ON tbl_template_jadwal_detail TO 'sji_role_ceo';
 GRANT SELECT ON tbl_template_jadwal_penerapan TO 'sji_role_ceo';
-GRANT EXECUTE ON FUNCTION fn_profit_klien TO 'sji_role_ceo';
 GRANT EXECUTE ON FUNCTION fn_total_piutang TO 'sji_role_ceo';
 
 -- ------------------------------------------------------------

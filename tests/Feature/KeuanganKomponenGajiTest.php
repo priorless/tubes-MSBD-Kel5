@@ -306,20 +306,6 @@ class KeuanganKomponenGajiTest extends TestCase
             ->assertSee('6 jam lembur');
     }
 
-    public function test_potongan_bpjs_tidak_dihitung_bila_klien_tidak_memakai_persentase(): void
-    {
-        $this->daftarFungsiSqlite();
-        $user = User::factory()->withRole(Role::Keuangan)->create();
-        $karyawan = $this->buatKaryawanLapangan('TST-BPJS-003', 'Karyawan BPJS Nominal');
-        DB::table('tbl_klien')->where('id', $karyawan['id_klien'])->update(['bpjs_metode' => 'Nominal', 'bpjs_nilai' => 100000]);
-        DB::table('tbl_kontrak')->insert(['id_penempatan' => $karyawan['id_penempatan'], 'gaji_pokok' => 4000000, 'hari_kerja_per_bulan' => 25]);
-
-        $this->actingAs($user)->get($this->urlHalaman($karyawan['id_klien']))
-            ->assertOk()
-            ->assertSee('Persentase BPJS belum diatur pada data klien')
-            ->assertDontSee('Rp 100.000');
-    }
-
     public function test_upah_backup_rp0_dan_read_only_karena_sumber_penugasan_backup_belum_tersedia(): void
     {
         $this->daftarFungsiSqlite();

@@ -126,6 +126,22 @@ class PayrollPph21PencairanTest extends TestCase
         $this->assertEquals(0, (float) $this->payroll($dibawahPtkp, 4)->pph21);
     }
 
+    public function test_bruto_pph21_dikurangi_potongan_absen_untuk_karyawan_dengan_hari_absen(): void
+    {
+        $karyawan = $this->buatKaryawan('Internal', ['gaji_pokok' => 10000000, 'status' => 'Aktif']);
+        $this->buatAbsensi($karyawan, '2099-04-06', 'Alpha');
+
+        $this->generate(4);
+
+        $payroll = $this->payroll($karyawan, 4);
+        // 1 hari absen: potongan 10.000.000 / 25 = 400.000 -> bruto 9.600.000 -> TER A 1,75% = 168.000
+        // (sebelumnya 2% dari 10.000.000 = 200.000 karena potongan absen tidak dikurangkan).
+        $this->assertSame(1, (int) $payroll->hari_absen);
+        $this->assertEquals(400000, (float) $payroll->potongan_absen);
+        $this->assertEquals(168000, (float) $payroll->pph21);
+        $this->assertEquals(10000000 - 400000 - 168000, (float) $payroll->total_gaji);
+    }
+
     public function test_pph21_desember_dihitung_ulang_setahun_dengan_ptkp_k0_dan_tk0(): void
     {
         $laki = $this->buatKaryawan('Internal', ['gaji_pokok' => 10000000, 'status' => 'Aktif', 'status_pernikahan' => 'Menikah', 'jenis_kelamin' => 'L']);
@@ -136,8 +152,7 @@ class PayrollPph21PencairanTest extends TestCase
                 DB::table('tbl_payroll')->insert([
                     'id_karyawan' => $id, 'periode_bulan' => $bulan, 'periode_tahun' => self::TAHUN,
                     'gaji_pokok' => 10000000, 'total_lembur' => 0, 'potongan_absen' => 0,
-                    'pph21' => 200000, 'total_gaji' => 9800000,
-                ]);
+                    'pph21' => 200000, ]);
             }
         }
 
@@ -213,7 +228,6 @@ class PayrollPph21PencairanTest extends TestCase
 
         $dicairkan = $this->payroll($karyawan, 4);
         $this->assertSame(['Sudah Lunas', $this->hariIniDb()], [$dicairkan->status_bayar, $dicairkan->tgl_bayar]);
-        $this->assertFalse(DB::table('tbl_mutasi_keuangan')->where('referensi', 'PAYROLL-'.$payroll->id)->exists());
 
         DB::table('tbl_payroll')->where('id', $payroll->id)->update(['tgl_bayar' => '2099-04-30']);
         $this->patch(route('keuangan.payroll.cair', $payroll->id))

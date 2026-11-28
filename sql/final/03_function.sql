@@ -1,6 +1,6 @@
 -- ============================================================
 -- sql/final/03_function.sql — Function
--- Diekspor dari database db_sji (MySQL 8) setelah migration terakhir (sql/Komponen/24). DEFINER dihapus agar bisa
+-- Diekspor dari database db_sji (MySQL 8) setelah migration terakhir (sql/Komponen/26). DEFINER dihapus agar bisa
 -- diimpor di komputer lain. Urutan impor: lihat sql/README.md.
 -- ============================================================
 
@@ -37,13 +37,6 @@ BEGIN
     ORDER BY p.tgl_mulai DESC, p.id DESC, c.id DESC
     LIMIT 1
   );
-END //
-
-DROP FUNCTION IF EXISTS `fn_hari_kerja_roster` //
-CREATE FUNCTION `fn_hari_kerja_roster`(p_id_karyawan INT, p_awal DATE, p_akhir DATE) RETURNS int
-    READS SQL DATA
-BEGIN
-  RETURN fn_hari_kerja_roster_klien(p_id_karyawan, NULL, p_awal, p_akhir);
 END //
 
 DROP FUNCTION IF EXISTS `fn_hari_kerja_roster_klien` //
@@ -85,13 +78,6 @@ BEGIN
         AND (p.tgl_selesai IS NULL OR p.tgl_selesai >= h.tgl)
     )
   );
-END //
-
-DROP FUNCTION IF EXISTS `fn_hari_tanpa_jadwal` //
-CREATE FUNCTION `fn_hari_tanpa_jadwal`(p_id_karyawan INT, p_awal DATE, p_akhir DATE) RETURNS int
-    READS SQL DATA
-BEGIN
-  RETURN fn_hari_tanpa_jadwal_klien(p_id_karyawan, NULL, p_awal, p_akhir);
 END //
 
 DROP FUNCTION IF EXISTS `fn_hari_tanpa_jadwal_klien` //
@@ -145,13 +131,6 @@ CREATE FUNCTION `fn_hitung_jam_kerja`(p_jam_masuk TIME, p_jam_keluar TIME) RETUR
     DETERMINISTIC
 BEGIN
   RETURN FLOOR(MOD(TIME_TO_SEC(p_jam_keluar) - TIME_TO_SEC(p_jam_masuk) + 86400, 86400) / 3600);
-END //
-
-DROP FUNCTION IF EXISTS `fn_hitung_lembur` //
-CREATE FUNCTION `fn_hitung_lembur`(p_jam_lembur INT) RETURNS decimal(12,2)
-    DETERMINISTIC
-BEGIN
-  RETURN p_jam_lembur * 25000;
 END //
 
 DROP FUNCTION IF EXISTS `fn_hitung_potongan_absen` //
@@ -231,38 +210,6 @@ BEGIN
     + GREATEST(LEAST(v_pkp, 500000000) - 250000000, 0) * 0.25
     + GREATEST(LEAST(v_pkp, 5000000000) - 500000000, 0) * 0.30
     + GREATEST(v_pkp - 5000000000, 0) * 0.35, 0);
-END //
-
-DROP FUNCTION IF EXISTS `fn_profit_klien` //
-CREATE FUNCTION `fn_profit_klien`(p_id_klien INT, p_bulan INT, p_tahun INT) RETURNS decimal(12,2)
-    READS SQL DATA
-BEGIN
-  DECLARE v_masuk DECIMAL(12,2);
-  DECLARE v_keluar DECIMAL(12,2);
-  DECLARE v_awal DATE;
-  DECLARE v_akhir DATE;
-  SET v_awal = CONCAT(p_tahun, '-', LPAD(p_bulan, 2, '0'), '-01');
-  SET v_akhir = LAST_DAY(v_awal);
-
-  SELECT COALESCE(SUM(total_tagihan), 0) INTO v_masuk FROM tbl_invoice
-  WHERE id_klien = p_id_klien AND periode_bulan = p_bulan AND periode_tahun = p_tahun;
-
-  SELECT COALESCE(SUM(ROUND(
-           py.total_gaji
-           * fn_hari_penempatan(py.id_karyawan, p_id_klien, v_awal, v_akhir)
-           / NULLIF(fn_total_hari_klien(py.id_karyawan, v_awal, v_akhir), 0), 2)), 0)
-  INTO v_keluar
-  FROM tbl_payroll py
-  WHERE py.periode_bulan = p_bulan AND py.periode_tahun = p_tahun
-    AND EXISTS (
-      SELECT 1 FROM tbl_penempatan pn
-      WHERE pn.id_karyawan = py.id_karyawan
-        AND pn.id_klien = p_id_klien
-        AND pn.tgl_mulai <= v_akhir
-        AND (pn.tgl_selesai IS NULL OR pn.tgl_selesai >= v_awal)
-    );
-
-  RETURN v_masuk - v_keluar;
 END //
 
 DROP FUNCTION IF EXISTS `fn_ptkp_tahunan` //

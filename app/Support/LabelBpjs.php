@@ -10,16 +10,13 @@ class LabelBpjs
 {
     public const string PERSENTASE = 'Persentase';
 
-    public const string NOMINAL = 'Nominal';
-
     /**
-     * Contoh: "5% dari gaji", "Rp 100.000 per tenaga", atau $kosong bila tanpa BPJS.
+     * Contoh: "5% dari gaji", atau $kosong bila tanpa BPJS.
      */
     public static function aturan(?string $metode, float|int|string|null $nilai, string $kosong = 'Tanpa BPJS'): string
     {
         return match ($metode) {
             self::PERSENTASE => self::persen($nilai).' dari gaji',
-            self::NOMINAL => self::rupiah($nilai).' per tenaga',
             default => $kosong,
         };
     }
@@ -32,10 +29,5 @@ class LabelBpjs
         $teks = rtrim(rtrim(number_format((float) $nilai, 2, ',', '.'), '0'), ',');
 
         return $teks.'%';
-    }
-
-    public static function rupiah(float|int|string|null $nilai): string
-    {
-        return 'Rp '.number_format((float) $nilai, 0, ',', '.');
     }
 }

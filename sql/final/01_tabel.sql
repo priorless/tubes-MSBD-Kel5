@@ -1,6 +1,6 @@
 -- ============================================================
 -- sql/final/01_tabel.sql — Struktur tabel
--- Diekspor dari database db_sji (MySQL 8) setelah migration terakhir (sql/Komponen/24). DEFINER dihapus agar bisa
+-- Diekspor dari database db_sji (MySQL 8) setelah migration terakhir (sql/Komponen/26). DEFINER dihapus agar bisa
 -- diimpor di komputer lain. Urutan impor: lihat sql/README.md.
 -- ============================================================
 
@@ -103,7 +103,8 @@ CREATE TABLE `tbl_absensi` (
   KEY `idx_absensi_tgl` (`tgl`),
   KEY `fk_absensi_penempatan` (`id_penempatan`),
   CONSTRAINT `fk_absensi_karyawan` FOREIGN KEY (`id_karyawan`) REFERENCES `tbl_karyawan` (`id`),
-  CONSTRAINT `fk_absensi_penempatan` FOREIGN KEY (`id_penempatan`) REFERENCES `tbl_penempatan` (`id`)
+  CONSTRAINT `fk_absensi_penempatan` FOREIGN KEY (`id_penempatan`) REFERENCES `tbl_penempatan` (`id`),
+  CONSTRAINT `chk_absensi_jam_lembur` CHECK ((`jam_lembur` >= 0))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE `tbl_invoice` (
   `id` int NOT NULL AUTO_INCREMENT,
@@ -112,14 +113,13 @@ CREATE TABLE `tbl_invoice` (
   `periode_bulan` int NOT NULL,
   `periode_tahun` int NOT NULL,
   `jumlah_tenaga` int NOT NULL,
-  `bpjs_metode` enum('Persentase','Nominal') COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `bpjs_metode` enum('Persentase') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `bpjs_nilai` decimal(12,2) DEFAULT NULL,
-  `biaya_bpjs` decimal(12,2) NOT NULL DEFAULT '0.00',
   `sub_total` decimal(14,2) NOT NULL DEFAULT '0.00',
   `persen_fee` decimal(5,2) NOT NULL DEFAULT '0.00',
   `management_fee` decimal(14,2) NOT NULL DEFAULT '0.00',
   `ppn` decimal(14,2) NOT NULL DEFAULT '0.00',
-  `total_tagihan` decimal(12,2) NOT NULL,
+  `total_tagihan` decimal(14,2) NOT NULL,
   `status` enum('Belum Lunas','Lunas') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Belum Lunas',
   `tgl_pembayaran` date DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -127,7 +127,9 @@ CREATE TABLE `tbl_invoice` (
   UNIQUE KEY `uq_invoice_nomor` (`nomor_invoice`),
   UNIQUE KEY `uq_invoice_periode` (`id_klien`,`periode_bulan`,`periode_tahun`),
   KEY `idx_invoice_status` (`status`),
-  CONSTRAINT `fk_invoice_klien` FOREIGN KEY (`id_klien`) REFERENCES `tbl_klien` (`id`)
+  CONSTRAINT `fk_invoice_klien` FOREIGN KEY (`id_klien`) REFERENCES `tbl_klien` (`id`),
+  CONSTRAINT `chk_invoice_nominal` CHECK (((`sub_total` >= 0) and (`management_fee` >= 0) and (`ppn` >= 0) and (`total_tagihan` >= 0))),
+  CONSTRAINT `chk_invoice_periode` CHECK ((`periode_bulan` between 1 and 12))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE `tbl_invoice_catatan` (
   `id` int unsigned NOT NULL AUTO_INCREMENT,
@@ -248,7 +250,6 @@ CREATE TABLE `tbl_jenis_layanan` (
   `id` int NOT NULL AUTO_INCREMENT,
   `nama_layanan` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
   `tarif_dasar` decimal(12,2) NOT NULL,
-  `tarif_tagihan_klien` decimal(12,2) NOT NULL,
   `deskripsi` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_layanan_nama` (`nama_layanan`)
@@ -295,14 +296,15 @@ CREATE TABLE `tbl_klien` (
   `pic_telp` varchar(15) COLLATE utf8mb4_unicode_ci NOT NULL,
   `pic_email` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `management_fee` decimal(5,2) DEFAULT NULL COMMENT 'Persentase management fee; NULL = belum ditentukan',
-  `bpjs_metode` enum('Persentase','Nominal') COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'Metode BPJS default; NULL = belum ditentukan / tanpa BPJS',
+  `bpjs_metode` enum('Persentase') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'Metode BPJS default; NULL = belum ditentukan / tanpa BPJS',
   `bpjs_nilai` decimal(12,2) DEFAULT NULL COMMENT 'Persen (0-100) atau nominal rupiah per tenaga',
   `status` enum('Aktif','Nonaktif') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Aktif',
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_klien_kode` (`kode_klien`),
   FULLTEXT KEY `ft_klien_nama_perusahaan` (`nama_perusahaan`),
-  CONSTRAINT `chk_klien_bpjs` CHECK ((((`bpjs_metode` is null) and (`bpjs_nilai` is null)) or ((coalesce(`bpjs_metode`,_utf8mb4'') = _utf8mb4'Persentase') and (coalesce(`bpjs_nilai`,0) > 0) and (coalesce(`bpjs_nilai`,0) <= 100)) or ((coalesce(`bpjs_metode`,_utf8mb4'') = _utf8mb4'Nominal') and (coalesce(`bpjs_nilai`,0) > 0)))),
+  CONSTRAINT `chk_klien_bpjs` CHECK (((((`bpjs_metode` is null) and (`bpjs_nilai` is null)) or ((`bpjs_metode` = _utf8mb4'Persentase') and (`bpjs_nilai` > 0) and (`bpjs_nilai` <= 100))) is true)),
+  CONSTRAINT `chk_klien_kode` CHECK (regexp_like(`kode_klien`,_utf8mb4'^KL[0-9]{3,8}$',_utf8mb4'c')),
   CONSTRAINT `chk_klien_management_fee` CHECK (((`management_fee` is null) or (`management_fee` between 0 and 100)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE `tbl_komponen_gaji` (
@@ -318,18 +320,21 @@ CREATE TABLE `tbl_komponen_gaji` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_komponen_gaji_karyawan_periode` (`id_karyawan`,`periode_bulan`,`periode_tahun`),
   KEY `idx_komponen_gaji_periode` (`periode_tahun`,`periode_bulan`),
-  CONSTRAINT `fk_komponen_gaji_karyawan` FOREIGN KEY (`id_karyawan`) REFERENCES `tbl_karyawan` (`id`) ON DELETE RESTRICT
+  CONSTRAINT `fk_komponen_gaji_karyawan` FOREIGN KEY (`id_karyawan`) REFERENCES `tbl_karyawan` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `chk_komponen_gaji_nominal` CHECK ((((`gaji_pokok` is null) or (`gaji_pokok` >= 0)) and (`tunjangan` >= 0) and (`potongan_pinjaman` >= 0))),
+  CONSTRAINT `chk_komponen_gaji_periode` CHECK ((`periode_bulan` between 1 and 12))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE `tbl_kontrak` (
   `id` int NOT NULL AUTO_INCREMENT,
   `id_penempatan` int NOT NULL,
   `gaji_pokok` decimal(12,2) NOT NULL,
   `hari_kerja_per_bulan` int NOT NULL DEFAULT '25',
-  `status` enum('Aktif','Selesai') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Aktif',
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_kontrak_penempatan` (`id_penempatan`),
-  CONSTRAINT `fk_kontrak_pen` FOREIGN KEY (`id_penempatan`) REFERENCES `tbl_penempatan` (`id`)
+  CONSTRAINT `fk_kontrak_pen` FOREIGN KEY (`id_penempatan`) REFERENCES `tbl_penempatan` (`id`),
+  CONSTRAINT `chk_kontrak_gaji` CHECK ((`gaji_pokok` >= 0)),
+  CONSTRAINT `chk_kontrak_hari_kerja` CHECK ((`hari_kerja_per_bulan` between 1 and 31))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE `tbl_koreksi_check_out` (
   `id` int unsigned NOT NULL AUTO_INCREMENT,
@@ -376,9 +381,7 @@ CREATE TABLE `tbl_laporan_aktivitas` (
   UNIQUE KEY `uq_laporan_absensi_periode` (`id_absensi`,`periode_ke`),
   KEY `idx_laporan_karyawan_waktu` (`id_karyawan`,`waktu_lapor`),
   KEY `idx_laporan_absensi_karyawan` (`id_absensi`,`id_karyawan`),
-  CONSTRAINT `fk_laporan_absensi` FOREIGN KEY (`id_absensi`) REFERENCES `tbl_absensi` (`id`) ON DELETE RESTRICT,
   CONSTRAINT `fk_laporan_absensi_karyawan` FOREIGN KEY (`id_absensi`, `id_karyawan`) REFERENCES `tbl_absensi` (`id`, `id_karyawan`) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT `fk_laporan_karyawan` FOREIGN KEY (`id_karyawan`) REFERENCES `tbl_karyawan` (`id`) ON DELETE RESTRICT,
   CONSTRAINT `chk_laporan_jenis` CHECK ((((`jenis` = _utf8mb4'Berkala') and (`periode_ke` is not null) and (`tahapan` is null)) or ((`jenis` = _utf8mb4'Perjalanan') and (`periode_ke` is null) and (`periode_mulai` is null) and (`periode_selesai` is null)))),
   CONSTRAINT `chk_laporan_jumlah_upload` CHECK ((`jumlah_upload` between 1 and 2)),
   CONSTRAINT `chk_laporan_koreksi` CHECK (((`jumlah_upload` = 2) = (`foto_koreksi` is not null)))
@@ -401,16 +404,6 @@ CREATE TABLE `tbl_log_aktivitas` (
  PARTITION p2027 VALUES LESS THAN (1830272400) ENGINE = InnoDB,
  PARTITION p2028 VALUES LESS THAN (1861894800) ENGINE = InnoDB,
  PARTITION pmax VALUES LESS THAN MAXVALUE ENGINE = InnoDB) */;
-CREATE TABLE `tbl_mutasi_keuangan` (
-  `id` int NOT NULL AUTO_INCREMENT,
-  `tgl_mutasi` date NOT NULL,
-  `jenis` enum('Pemasukan','Pengeluaran') COLLATE utf8mb4_unicode_ci NOT NULL,
-  `referensi` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `keterangan` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `nominal` decimal(12,2) NOT NULL,
-  PRIMARY KEY (`id`),
-  KEY `idx_mutasi_tgl` (`tgl_mutasi`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE `tbl_p2h` (
   `id` int unsigned NOT NULL AUTO_INCREMENT,
   `id_absensi` int NOT NULL,
@@ -425,11 +418,9 @@ CREATE TABLE `tbl_p2h` (
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_p2h_absensi` (`id_absensi`),
-  KEY `fk_p2h_karyawan` (`id_karyawan`),
   KEY `idx_p2h_absensi_karyawan` (`id_absensi`,`id_karyawan`),
-  CONSTRAINT `fk_p2h_absensi` FOREIGN KEY (`id_absensi`) REFERENCES `tbl_absensi` (`id`) ON DELETE RESTRICT,
-  CONSTRAINT `fk_p2h_absensi_karyawan` FOREIGN KEY (`id_absensi`, `id_karyawan`) REFERENCES `tbl_absensi` (`id`, `id_karyawan`) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT `fk_p2h_karyawan` FOREIGN KEY (`id_karyawan`) REFERENCES `tbl_karyawan` (`id`) ON DELETE RESTRICT
+  KEY `fk_p2h_karyawan` (`id_karyawan`),
+  CONSTRAINT `fk_p2h_absensi_karyawan` FOREIGN KEY (`id_absensi`, `id_karyawan`) REFERENCES `tbl_absensi` (`id`, `id_karyawan`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE `tbl_p2h_item` (
   `id` int unsigned NOT NULL AUTO_INCREMENT,
@@ -453,14 +444,14 @@ CREATE TABLE `tbl_payroll` (
   `hari_masuk` smallint unsigned DEFAULT NULL,
   `hari_absen` smallint unsigned DEFAULT NULL,
   `id_klien_bpjs` int DEFAULT NULL,
-  `bpjs_metode` enum('Persentase','Nominal') COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `bpjs_metode` enum('Persentase') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `bpjs_nilai` decimal(12,2) DEFAULT NULL,
-  `total_gaji` decimal(12,2) NOT NULL,
+  `potongan_bpjs` decimal(12,2) NOT NULL DEFAULT '0.00',
+  `total_gaji` decimal(12,2) GENERATED ALWAYS AS (((((`gaji_pokok` + `komponen_tunjangan`) + `upah_backup`) + `total_lembur`) - (((`potongan_absen` + `potongan_bpjs`) + `potongan_pinjaman`) + `pph21`))) STORED NOT NULL,
   `status_bayar` enum('Belum Dibayar','Sudah Lunas') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Belum Dibayar',
   `tgl_bayar` date DEFAULT NULL,
   `komponen_tunjangan` decimal(12,2) NOT NULL DEFAULT '0.00',
   `upah_backup` decimal(12,2) NOT NULL DEFAULT '0.00',
-  `potongan_bpjs` decimal(12,2) NOT NULL DEFAULT '0.00',
   `potongan_pinjaman` decimal(12,2) NOT NULL DEFAULT '0.00',
   `pph21` decimal(12,2) NOT NULL DEFAULT '0.00',
   PRIMARY KEY (`id`),
@@ -468,7 +459,9 @@ CREATE TABLE `tbl_payroll` (
   KEY `idx_payroll_periode` (`periode_bulan`,`periode_tahun`),
   KEY `idx_payroll_klien_bpjs_periode` (`id_klien_bpjs`,`periode_tahun`,`periode_bulan`),
   CONSTRAINT `fk_payroll_karyawan` FOREIGN KEY (`id_karyawan`) REFERENCES `tbl_karyawan` (`id`),
-  CONSTRAINT `fk_payroll_klien_bpjs` FOREIGN KEY (`id_klien_bpjs`) REFERENCES `tbl_klien` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+  CONSTRAINT `fk_payroll_klien_bpjs` FOREIGN KEY (`id_klien_bpjs`) REFERENCES `tbl_klien` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `chk_payroll_nominal` CHECK (((`gaji_pokok` >= 0) and (`total_lembur` >= 0) and (`potongan_absen` >= 0) and (`komponen_tunjangan` >= 0) and (`upah_backup` >= 0) and (`potongan_pinjaman` >= 0) and (`potongan_bpjs` >= 0))),
+  CONSTRAINT `chk_payroll_periode` CHECK ((`periode_bulan` between 1 and 12))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE `tbl_penempatan` (
   `id` int NOT NULL AUTO_INCREMENT,
@@ -485,11 +478,14 @@ CREATE TABLE `tbl_penempatan` (
   PRIMARY KEY (`id`),
   KEY `idx_penempatan_status` (`status`),
   KEY `fk_pen_user` (`dibuat_oleh`),
+  KEY `fk_pen_karyawan` (`id_karyawan`),
+  KEY `fk_pen_klien` (`id_klien`),
   KEY `idx_penempatan_karyawan_status` (`id_karyawan`,`status`),
   KEY `idx_penempatan_klien_status_mulai` (`id_klien`,`status`,`tgl_mulai`),
   CONSTRAINT `fk_pen_karyawan` FOREIGN KEY (`id_karyawan`) REFERENCES `tbl_karyawan` (`id`),
   CONSTRAINT `fk_pen_klien` FOREIGN KEY (`id_klien`) REFERENCES `tbl_klien` (`id`),
-  CONSTRAINT `fk_pen_user` FOREIGN KEY (`dibuat_oleh`) REFERENCES `tbl_users` (`id`)
+  CONSTRAINT `fk_pen_user` FOREIGN KEY (`dibuat_oleh`) REFERENCES `tbl_users` (`id`),
+  CONSTRAINT `chk_penempatan_tanggal` CHECK (((`tgl_selesai` is null) or (`tgl_selesai` >= `tgl_mulai`)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE `tbl_pengajuan_ketidakhadiran` (
   `id` int unsigned NOT NULL AUTO_INCREMENT,
@@ -669,7 +665,8 @@ CREATE TABLE `tbl_users` (
   UNIQUE KEY `uq_users_karyawan` (`id_karyawan`),
   KEY `fk_users_role` (`id_role`),
   CONSTRAINT `fk_users_karyawan` FOREIGN KEY (`id_karyawan`) REFERENCES `tbl_karyawan` (`id`),
-  CONSTRAINT `fk_users_role` FOREIGN KEY (`id_role`) REFERENCES `tbl_roles` (`id`)
+  CONSTRAINT `fk_users_role` FOREIGN KEY (`id_role`) REFERENCES `tbl_roles` (`id`),
+  CONSTRAINT `chk_users_identitas` CHECK (((`id_karyawan` is not null) or (`nama` is not null)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 /*!40014 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS */;

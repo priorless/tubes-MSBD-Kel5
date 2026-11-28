@@ -83,7 +83,7 @@ class AlphaOtomatisTest extends TestCase
         DB::table('tbl_jadwal_kerja')->insert(['id_penempatan' => $this->buatPenempatan($libur, $this->buatKlien(), '2099-03-01'),
             'tanggal_kerja' => self::TANGGAL, 'status' => 'Libur']);
         $this->jadwal(self::TANGGAL, '08:00:00', '16:00:00', $this->buatPenempatan($sudahPayroll, $this->buatKlien(), '2099-03-01'));
-        DB::table('tbl_payroll')->insert(['id_karyawan' => $sudahPayroll, 'periode_bulan' => 3, 'periode_tahun' => 2099, 'gaji_pokok' => 0, 'total_gaji' => 0]);
+        DB::table('tbl_payroll')->insert(['id_karyawan' => $sudahPayroll, 'periode_bulan' => 3, 'periode_tahun' => 2099, 'gaji_pokok' => 0]);
 
         $this->tandai(self::TANGGAL.' 23:00:00');
 

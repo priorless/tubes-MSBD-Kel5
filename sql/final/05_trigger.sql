@@ -1,6 +1,6 @@
 -- ============================================================
 -- sql/final/05_trigger.sql — Trigger
--- Diekspor dari database db_sji (MySQL 8) setelah migration terakhir (sql/Komponen/24). DEFINER dihapus agar bisa
+-- Diekspor dari database db_sji (MySQL 8) setelah migration terakhir (sql/Komponen/26). DEFINER dihapus agar bisa
 -- diimpor di komputer lain. Urutan impor: lihat sql/README.md.
 -- ============================================================
 
@@ -89,8 +89,8 @@ CREATE TRIGGER `trg_cek_penempatan_absensi_update` BEFORE UPDATE ON `tbl_absensi
   END IF;
 END //
 
-DROP TRIGGER IF EXISTS `trg_mutasi_invoice_lunas` //
-CREATE TRIGGER `trg_mutasi_invoice_lunas` AFTER UPDATE ON `tbl_invoice` FOR EACH ROW BEGIN
+DROP TRIGGER IF EXISTS `trg_log_status_invoice` //
+CREATE TRIGGER `trg_log_status_invoice` AFTER UPDATE ON `tbl_invoice` FOR EACH ROW BEGIN
   IF NOT (NEW.status <=> OLD.status) THEN
     INSERT INTO tbl_log_aktivitas (id_user, nama_tabel, aksi, id_data, keterangan)
     VALUES (@app_user_id, 'tbl_invoice', 'UPDATE', NEW.id,
@@ -172,10 +172,11 @@ CREATE TRIGGER `trg_auto_akun_karyawan` AFTER INSERT ON `tbl_karyawan` FOR EACH 
   VALUES (@app_user_id, 'tbl_karyawan', 'INSERT', NEW.id,
           LEFT(CONCAT('Karyawan baru ', NEW.nip, ' - ', NEW.nama, ' (', NEW.kategori, ', ', NEW.status, ')'), 255));
 
+  -- Password awal = hash bcrypt terkunci; aplikasi (App\Support\AkunKaryawan) langsung menggantinya dengan bcrypt(NIP).
   IF NEW.kategori = 'Lapangan' THEN
     SELECT id INTO v_role FROM tbl_roles WHERE nama_role = 'Karyawan Lapangan';
     INSERT INTO tbl_users (id_karyawan, username, password, id_role)
-    VALUES (NEW.id, NEW.nip, SHA2(NEW.nip, 256), v_role);
+    VALUES (NEW.id, NEW.nip, '$2y$10$vD0pmH1xSX9/QIv0rxl02O/TxC6DOMswXqBkiMXsizEn4ougEBwqi', v_role);
   END IF;
 END //
 
@@ -199,6 +200,24 @@ CREATE TRIGGER `trg_karyawan_log_hapus` AFTER DELETE ON `tbl_karyawan` FOR EACH 
   INSERT INTO tbl_log_aktivitas (id_user, nama_tabel, aksi, id_data, keterangan)
   VALUES (@app_user_id, 'tbl_karyawan', 'DELETE', OLD.id,
           LEFT(CONCAT('Karyawan dihapus ', OLD.nip, ' - ', OLD.nama, ' (', OLD.kategori, ')'), 255));
+END //
+
+DROP TRIGGER IF EXISTS `trg_klien_kode_otomatis` //
+CREATE TRIGGER `trg_klien_kode_otomatis` BEFORE INSERT ON `tbl_klien` FOR EACH ROW BEGIN
+  DECLARE v_urut INT UNSIGNED;
+
+  SELECT COALESCE(MAX(CAST(SUBSTRING(kode_klien, 3) AS UNSIGNED)), 0) + 1 INTO v_urut
+  FROM tbl_klien
+  WHERE kode_klien LIKE 'KL%';
+
+  SET NEW.kode_klien = CONCAT('KL', LPAD(v_urut, GREATEST(3, CHAR_LENGTH(v_urut)), '0'));
+END //
+
+DROP TRIGGER IF EXISTS `trg_klien_kode_tetap` //
+CREATE TRIGGER `trg_klien_kode_tetap` BEFORE UPDATE ON `tbl_klien` FOR EACH ROW BEGIN
+  IF NOT (NEW.kode_klien <=> OLD.kode_klien) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Kode klien dibuat otomatis dan tidak dapat diubah.';
+  END IF;
 END //
 
 DROP TRIGGER IF EXISTS `trg_klien_log_tambah` //
@@ -243,8 +262,8 @@ CREATE TRIGGER `trg_log_aktivitas_tolak_delete` BEFORE DELETE ON `tbl_log_aktivi
     SET MESSAGE_TEXT = 'Log aktivitas tidak boleh dihapus karena merupakan jejak audit';
 END //
 
-DROP TRIGGER IF EXISTS `trg_mutasi_payroll_cair` //
-CREATE TRIGGER `trg_mutasi_payroll_cair` AFTER UPDATE ON `tbl_payroll` FOR EACH ROW BEGIN
+DROP TRIGGER IF EXISTS `trg_log_status_payroll` //
+CREATE TRIGGER `trg_log_status_payroll` AFTER UPDATE ON `tbl_payroll` FOR EACH ROW BEGIN
   IF NOT (NEW.status_bayar <=> OLD.status_bayar) THEN
     INSERT INTO tbl_log_aktivitas (id_user, nama_tabel, aksi, id_data, keterangan)
     VALUES (@app_user_id, 'tbl_payroll', 'UPDATE', NEW.id,
@@ -389,6 +408,40 @@ CREATE TRIGGER `trg_users_log_hapus` AFTER DELETE ON `tbl_users` FOR EACH ROW BE
   INSERT INTO tbl_log_aktivitas (id_user, nama_tabel, aksi, id_data, keterangan)
   VALUES (@app_user_id, 'tbl_users', 'DELETE', OLD.id,
           LEFT(CONCAT('Akun dihapus ', OLD.username), 255));
+END //
+
+DROP TRIGGER IF EXISTS `trg_komponen_gaji_log_tambah` //
+CREATE TRIGGER `trg_komponen_gaji_log_tambah` AFTER INSERT ON `tbl_komponen_gaji` FOR EACH ROW BEGIN
+  INSERT INTO tbl_log_aktivitas (id_user, nama_tabel, aksi, id_data, keterangan)
+  VALUES (@app_user_id, 'tbl_komponen_gaji', 'INSERT', NEW.id,
+          LEFT(CONCAT('Komponen gaji ', LPAD(NEW.periode_bulan, 2, '0'), '/', NEW.periode_tahun, ' karyawan #', NEW.id_karyawan,
+                        ': gaji pokok ', IFNULL(NEW.gaji_pokok, '-'), ', tunjangan ', NEW.tunjangan, ', potongan pinjaman ', NEW.potongan_pinjaman), 255));
+END //
+
+DROP TRIGGER IF EXISTS `trg_komponen_gaji_log_ubah` //
+CREATE TRIGGER `trg_komponen_gaji_log_ubah` AFTER UPDATE ON `tbl_komponen_gaji` FOR EACH ROW BEGIN
+  IF NOT (NEW.gaji_pokok <=> OLD.gaji_pokok AND NEW.tunjangan <=> OLD.tunjangan
+          AND NEW.potongan_pinjaman <=> OLD.potongan_pinjaman) THEN
+    INSERT INTO tbl_log_aktivitas (id_user, nama_tabel, aksi, id_data, keterangan)
+    VALUES (@app_user_id, 'tbl_komponen_gaji', 'UPDATE', NEW.id,
+            LEFT(CONCAT('Komponen gaji ', LPAD(NEW.periode_bulan, 2, '0'), '/', NEW.periode_tahun, ' karyawan #', NEW.id_karyawan,
+                        ': gaji pokok ', IFNULL(NEW.gaji_pokok, '-'), ', tunjangan ', NEW.tunjangan, ', potongan pinjaman ', NEW.potongan_pinjaman), 255));
+  END IF;
+END //
+
+DROP TRIGGER IF EXISTS `trg_users_password_bcrypt_insert` //
+CREATE TRIGGER `trg_users_password_bcrypt_insert` BEFORE INSERT ON `tbl_users` FOR EACH ROW BEGIN
+  IF NEW.password IS NULL OR LEFT(NEW.password, 4) <> '$2y$' OR CHAR_LENGTH(NEW.password) <> 60 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Password harus berupa hash bcrypt ($2y$).';
+  END IF;
+END //
+
+DROP TRIGGER IF EXISTS `trg_users_password_bcrypt_update` //
+CREATE TRIGGER `trg_users_password_bcrypt_update` BEFORE UPDATE ON `tbl_users` FOR EACH ROW BEGIN
+  -- Hanya saat password diganti, agar akun lama non-bcrypt masih bisa diubah kolom lainnya.
+  IF NOT (NEW.password <=> OLD.password) AND (NEW.password IS NULL OR LEFT(NEW.password, 4) <> '$2y$' OR CHAR_LENGTH(NEW.password) <> 60) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Password harus berupa hash bcrypt ($2y$).';
+  END IF;
 END //
 
 DELIMITER ;

@@ -41,8 +41,7 @@ class PencarianKeuanganTest extends TestCase
         foreach ([$siti, $budi] as $id) {
             DB::table('tbl_payroll')->insert([
                 'id_karyawan' => $id, 'periode_bulan' => 9, 'periode_tahun' => self::TAHUN,
-                'gaji_pokok' => 5000000, 'total_lembur' => 0, 'potongan_absen' => 0, 'total_gaji' => 5000000,
-            ]);
+                'gaji_pokok' => 5000000, 'total_lembur' => 0, 'potongan_absen' => 0, ]);
         }
         $nipBudi = DB::table('tbl_karyawan')->where('id', $budi)->value('nip');
         $this->loginSebagai(Role::Keuangan);
@@ -106,8 +105,7 @@ class PencarianKeuanganTest extends TestCase
         $this->buatPenempatan($karyawan, $klien, '2099-09-01', null, [], 4000000, 25);
         DB::table('tbl_payroll')->insert([
             'id_karyawan' => $karyawan, 'periode_bulan' => 9, 'periode_tahun' => self::TAHUN,
-            'gaji_pokok' => 4000000, 'total_lembur' => 0, 'potongan_absen' => 0, 'total_gaji' => 4000000,
-        ]);
+            'gaji_pokok' => 4000000, 'total_lembur' => 0, 'potongan_absen' => 0, ]);
         DatabaseService::callGenerateInvoiceKlien($klien, 9, self::TAHUN);
 
         // Procedure invoice sudah meng-commit transaksi test; samakan status transaksi Laravel dengan aplikasi.

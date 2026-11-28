@@ -8,6 +8,7 @@ use App\Http\Requests\Hrd\StoreKaryawanRequest;
 use App\Http\Requests\Hrd\UpdateKaryawanRequest;
 use App\Models\User;
 use App\Services\GajiPokokLapanganService;
+use App\Support\AkunKaryawan;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -110,6 +111,7 @@ class KaryawanController extends Controller
         try {
             DB::transaction(function () use ($dataKaryawan, $pathFoto, $validated, $gajiPokok): void {
                 $idKaryawan = (int) DB::table('tbl_karyawan')->insertGetId([...$dataKaryawan, 'foto' => $pathFoto]);
+                AkunKaryawan::pasangPasswordAwal($idKaryawan, (string) $dataKaryawan['nip']);
 
                 if (filled($validated['gaji_pokok'] ?? null)) {
                     $mulai = Carbon::parse($validated['tgl_masuk']);

@@ -177,12 +177,14 @@ class AbsensiJamLemburHrdTest extends TestCase
         $this->assertDatabaseHas('tbl_absensi', ['id' => $this->idAbsensi, 'jam_lembur' => 2]);
         $this->assertDatabaseCount('tbl_log_aktivitas', 0);
     }
-    public function test_checkout_correction_workflow_is_removed_without_removing_normal_checkout(): void
+
+    public function test_checkout_correction_workflow_tersedia_berdampingan_dengan_checkout_normal(): void
     {
-        $this->assertFalse(Route::has('hrd.absensi.koreksi-check-out.index'));
-        $this->assertFalse(Route::has('tenaga-kerja.koreksi-check-out.store'));
+        $this->assertTrue(Route::has('hrd.koreksi-check-out.index'));
+        $this->assertTrue(Route::has('tenaga-kerja.koreksi-check-out.store'));
         $this->assertTrue(Route::has('tenaga-kerja.absensi.check-out'));
     }
+
     private function createTables(): void
     {
         Schema::create('tbl_jenis_layanan', function (Blueprint $table): void {

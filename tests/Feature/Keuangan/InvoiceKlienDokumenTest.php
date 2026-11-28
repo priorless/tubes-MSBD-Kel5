@@ -171,8 +171,7 @@ class InvoiceKlienDokumenTest extends TestCase
         $id = $this->buatKaryawan('Lapangan', $karyawan);
         $idPenempatan = $this->buatPenempatan($id, $idKlien, '2099-05-01', null, [], $gaji, 25);
         $data = ['gaji_pokok' => $gaji, 'total_lembur' => 0, 'potongan_absen' => 0, ...$payroll];
-        $data['total_gaji'] = $data['gaji_pokok'] + $data['total_lembur'] - $data['potongan_absen']
-            - ($data['potongan_pinjaman'] ?? 0) - ($data['potongan_bpjs'] ?? 0);
+        // total_gaji kolom GENERATED STORED: dihitung database dari komponen di atas.
         DB::table('tbl_payroll')->insert(['id_karyawan' => $id, 'periode_bulan' => self::BULAN, 'periode_tahun' => self::TAHUN, ...$data]);
 
         return [$id, $idPenempatan];
