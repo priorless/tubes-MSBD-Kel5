@@ -135,40 +135,6 @@ class DatabaseService
 
     /*
     |--------------------------------------------------------------------------
-    | Modul Keuangan
-    |--------------------------------------------------------------------------
-    */
-
-    /**
-     * Procedure sp_generate_payroll_bulanan.
-     */
-    public static function callGeneratePayrollBulanan(int $bulan, int $tahun): void
-    {
-        DB::statement('CALL sp_generate_payroll_bulanan(?, ?)', [$bulan, $tahun]);
-    }
-
-    /**
-     * Procedure sp_generate_invoice_klien.
-     *
-     * @throws QueryException SQLSTATE 45000 jika invoice sudah ada / tidak ada tenaga aktif.
-     */
-    public static function callGenerateInvoiceKlien(int $idKlien, int $bulan, int $tahun): void
-    {
-        DB::statement('CALL sp_generate_invoice_klien(?, ?, ?)', [$idKlien, $bulan, $tahun]);
-    }
-
-    /**
-     * Procedure sp_update_status_bayar. Jenis: 'INVOICE' atau 'PAYROLL'.
-     *
-     * @throws QueryException SQLSTATE 45000 jika jenis tidak valid.
-     */
-    public static function callUpdateStatusBayar(string $jenis, int $id, string $tanggal): void
-    {
-        DB::statement('CALL sp_update_status_bayar(?, ?, ?)', [$jenis, $id, $tanggal]);
-    }
-
-    /*
-    |--------------------------------------------------------------------------
     | Modul Tenaga Kerja
     |--------------------------------------------------------------------------
     */

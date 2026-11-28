@@ -132,7 +132,6 @@ class KeuanganKomponenGajiTest extends TestCase
     public function test_page_shows_period_filter_and_automatic_values_as_read_only_for_finance_role(): void
     {
         DB::connection()->getPdo()->sqliteCreateFunction('fn_hitung_potongan_absen', fn ($gaji, $hari, $absen) => $hari > 0 ? round(($gaji / $hari) * $absen, 2) : 0, 3);
-        DB::connection()->getPdo()->sqliteCreateFunction('fn_hitung_lembur', fn ($jam) => $jam * 25000, 1);
         DB::connection()->getPdo()->sqliteCreateFunction('fn_hari_penempatan', fn () => 25, 4);
         $user = User::factory()->withRole(Role::Keuangan)->create();
         $karyawan = $this->buatKaryawanLapangan('TST-KOMP-003', 'Karyawan Otomatis');
@@ -207,7 +206,6 @@ class KeuanganKomponenGajiTest extends TestCase
     {
         DB::connection()->getPdo()->sqliteCreateFunction('fn_hari_penempatan', fn () => 25, 4);
         DB::connection()->getPdo()->sqliteCreateFunction('fn_hitung_potongan_absen', fn ($gaji, $hari, $absen) => $hari > 0 ? round(($gaji / $hari) * $absen, 2) : 0, 3);
-        DB::connection()->getPdo()->sqliteCreateFunction('fn_hitung_lembur', fn ($jam) => $jam * 25000, 1);
         $user = User::factory()->withRole(Role::Keuangan)->create();
         $idKlien = DB::table('tbl_klien')->insertGetId(['nama_perusahaan' => 'Klien Terpilih']);
         $idKlienLain = DB::table('tbl_klien')->insertGetId(['nama_perusahaan' => 'Klien Lain']);
@@ -258,7 +256,7 @@ class KeuanganKomponenGajiTest extends TestCase
             ->assertOk()
             ->assertSee('Rp 4.000.000')
             ->assertSee('Rp 160.000')
-            ->assertSee('4% dari gaji · PT Contoh')
+            ->assertSee('4% × gaji pokok · PT Contoh')
             ->assertDontSee('[potongan_bpjs]', false)
             ->assertDontSee('[upah_lembur]', false)
             ->assertDontSee('[upah_backup]', false)

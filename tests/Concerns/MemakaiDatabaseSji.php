@@ -99,6 +99,8 @@ trait MemakaiDatabaseSji
         DB::table('tbl_payroll')->whereIn('id_karyawan', $karyawan ?: [0])->delete();
         DB::table('tbl_invoice')->whereIn('id_klien', $klien ?: [0])->delete();
         DB::table('tbl_sertifikat')->whereIn('id_karyawan', $karyawan ?: [0])->delete();
+        DB::table('tbl_jadwal_kerja_riwayat')->whereIn('id_jadwal_kerja', DB::table('tbl_jadwal_kerja')
+            ->whereIn('id_penempatan', $penempatan ?: [0])->select('id'))->delete();
         DB::table('tbl_jadwal_kerja')->whereIn('id_penempatan', $penempatan ?: [0])->delete();
         DB::table('tbl_kontrak')->whereIn('id_penempatan', $penempatan ?: [0])->delete();
         DB::table('tbl_penempatan')->whereIn('id', $penempatan ?: [0])->delete();

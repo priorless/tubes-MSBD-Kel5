@@ -11,12 +11,13 @@ class LabelBpjs
     public const string PERSENTASE = 'Persentase';
 
     /**
-     * Contoh: "5% dari gaji", atau $kosong bila tanpa BPJS.
+     * Contoh: "5% × gaji pokok", atau $kosong bila tanpa BPJS. Sesuai sp_generate_payroll_bulanan: persentase
+     * dikalikan gaji pokok (tanpa lembur, tidak dikurangi potongan absensi).
      */
     public static function aturan(?string $metode, float|int|string|null $nilai, string $kosong = 'Tanpa BPJS'): string
     {
         return match ($metode) {
-            self::PERSENTASE => self::persen($nilai).' dari gaji',
+            self::PERSENTASE => self::persen($nilai).' × gaji pokok',
             default => $kosong,
         };
     }

@@ -4,7 +4,6 @@ namespace Tests\Feature\Keuangan;
 
 use App\Mail\InvoiceKlienMail;
 use App\Models\Role;
-use App\Services\DatabaseService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Symfony\Component\Mailer\Exception\TransportException;
@@ -197,7 +196,7 @@ class InvoiceEmailTest extends TestCase
         DB::table('tbl_payroll')->insert([
             'id_karyawan' => $id, 'periode_bulan' => self::BULAN, 'periode_tahun' => self::TAHUN,
             'gaji_pokok' => 4000000, 'total_lembur' => 0, 'potongan_absen' => 0, ]);
-        DatabaseService::callGenerateInvoiceKlien($klien, self::BULAN, self::TAHUN);
+        DB::statement('CALL sp_generate_invoice_klien(?, ?, ?)', [$klien, self::BULAN, self::TAHUN]);
 
         // Procedure invoice sudah meng-commit transaksi test; samakan status transaksi Laravel dengan aplikasi.
         while (DB::transactionLevel() > 0) {

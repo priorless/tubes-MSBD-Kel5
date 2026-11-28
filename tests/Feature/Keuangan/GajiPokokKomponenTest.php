@@ -3,7 +3,6 @@
 namespace Tests\Feature\Keuangan;
 
 use App\Models\Role;
-use App\Services\DatabaseService;
 use Illuminate\Support\Facades\DB;
 use Tests\Concerns\MemakaiDatabaseSji;
 use Tests\TestCase;
@@ -71,7 +70,7 @@ class GajiPokokKomponenTest extends TestCase
             ->assertSee('value="4750000"', false)
             ->assertSee('Berlaku sejak Oktober 2099');
 
-        DatabaseService::callGeneratePayrollBulanan(11, self::TAHUN);
+        DB::statement('CALL sp_generate_payroll_bulanan(?, ?)', [11, self::TAHUN]);
         while (DB::transactionLevel() > 0) {
             DB::rollBack();
         }

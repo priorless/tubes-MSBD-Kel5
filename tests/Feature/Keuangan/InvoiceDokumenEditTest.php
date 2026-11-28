@@ -3,7 +3,6 @@
 namespace Tests\Feature\Keuangan;
 
 use App\Models\Role;
-use App\Services\DatabaseService;
 use App\Services\InvoiceKlienService;
 use Illuminate\Support\Facades\DB;
 use Tests\Concerns\MemakaiDatabaseSji;
@@ -128,7 +127,7 @@ class InvoiceDokumenEditTest extends TestCase
         $this->put(route('keuangan.invoice.dokumen', $lain->id), [...$this->isianBawaan($lain, 0), 'hal' => 'Menimpa'])
             ->assertSessionHas('error', 'Dokumen invoice ini sudah diubah oleh pengguna lain. Muat ulang lalu ulangi perubahan Anda.');
 
-        DatabaseService::callUpdateStatusBayar('INVOICE', $invoice->id, '2099-06-30');
+        DB::statement('CALL sp_update_status_bayar(?, ?, ?)', ['INVOICE', $invoice->id, '2099-06-30']);
         $this->put(route('keuangan.invoice.dokumen', $invoice->id), [...$this->isianBawaan($invoice, 0), 'hal' => 'Setelah lunas'])
             ->assertSessionHas('error', 'Invoice yang sudah lunas tidak dapat diedit.');
         $this->withHeader('X-Requested-With', 'XMLHttpRequest')->get(route('keuangan.invoice.struk', $invoice->id))
@@ -145,7 +144,7 @@ class InvoiceDokumenEditTest extends TestCase
         DB::table('tbl_payroll')->insert([
             'id_karyawan' => $id, 'periode_bulan' => self::BULAN, 'periode_tahun' => self::TAHUN,
             'gaji_pokok' => 4000000, 'total_lembur' => 0, 'potongan_absen' => 0, ]);
-        DatabaseService::callGenerateInvoiceKlien($klien, self::BULAN, self::TAHUN);
+        DB::statement('CALL sp_generate_invoice_klien(?, ?, ?)', [$klien, self::BULAN, self::TAHUN]);
 
         // Procedure invoice sudah meng-commit transaksi test; samakan status transaksi Laravel dengan aplikasi
         // (tanpa transaksi luar) agar rollback transaksi simpan dokumen tidak mencari savepoint yang hilang.

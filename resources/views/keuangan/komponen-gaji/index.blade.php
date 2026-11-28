@@ -69,7 +69,7 @@
                 </div>
                 <div>
                     <h3>Potongan BPJS</h3>
-                    <p>persentase BPJS klien penempatan &times; gaji pokok, sesuai pengaturan klien (Operasional &rsaquo; Klien). Bila persentase belum diatur, potongan tidak dihitung.</p>
+                    <p>persentase BPJS klien penempatan &times; gaji pokok (tanpa lembur, tidak dikurangi potongan absensi), sesuai pengaturan klien (Operasional &rsaquo; Klien). Bila persentase belum diatur, potongan tidak dihitung.</p>
                 </div>
                 <div>
                     <h3>Upah back-up</h3>

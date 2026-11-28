@@ -3,7 +3,6 @@
 namespace Tests\Feature\Keuangan;
 
 use App\Models\Role;
-use App\Services\DatabaseService;
 use App\Services\InvoiceKlienService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\QueryException;
@@ -55,7 +54,7 @@ class InvoiceKlienDokumenTest extends TestCase
         $this->karyawanDenganPayroll($klien, 4000000);
 
         try {
-            DatabaseService::callGenerateInvoiceKlien($klien, self::BULAN, self::TAHUN);
+            DB::statement('CALL sp_generate_invoice_klien(?, ?, ?)', [$klien, self::BULAN, self::TAHUN]);
             $this->fail('Invoice tanpa management fee seharusnya ditolak.');
         } catch (QueryException $exception) {
             $this->assertStringStartsWith('Management fee klien belum diatur', $exception->errorInfo[2]);
@@ -69,7 +68,7 @@ class InvoiceKlienDokumenTest extends TestCase
         $klien = $this->buatKlien(['nama_perusahaan' => 'PT Klien Dokumen', 'management_fee' => 6]);
         $this->karyawanDenganPayroll($klien, 4335198, ['total_lembur' => 173407, 'potongan_pinjaman' => 1000, 'potongan_bpjs' => 173408]);
         $this->karyawanDenganPayroll($klien, 4335198, ['potongan_pinjaman' => 188857, 'potongan_bpjs' => 173408]);
-        DatabaseService::callGenerateInvoiceKlien($klien, self::BULAN, self::TAHUN);
+        DB::statement('CALL sp_generate_invoice_klien(?, ?, ?)', [$klien, self::BULAN, self::TAHUN]);
         $invoice = DB::table('tbl_invoice')->where('id_klien', $klien)->sole();
 
         // Sub Total 8.843.803; fee 6% = 530.628; PPN 11% x fee = 58.369
@@ -105,7 +104,7 @@ class InvoiceKlienDokumenTest extends TestCase
         foreach (range(1, 45) as $_) {
             $this->karyawanDenganPayroll($klien, 4000000);
         }
-        DatabaseService::callGenerateInvoiceKlien($klien, self::BULAN, self::TAHUN);
+        DB::statement('CALL sp_generate_invoice_klien(?, ?, ?)', [$klien, self::BULAN, self::TAHUN]);
         $invoice = DB::table('tbl_invoice')->where('id_klien', $klien)->sole();
         $dokumen = app(InvoiceKlienService::class)->dokumen($invoice->id);
 
@@ -134,7 +133,7 @@ class InvoiceKlienDokumenTest extends TestCase
             'diproses_oleh' => $this->loginSebagai(Role::Operasional)->id, 'diproses_pada' => now(),
         ]);
 
-        DatabaseService::callGenerateInvoiceKlien($klien, self::BULAN, self::TAHUN);
+        DB::statement('CALL sp_generate_invoice_klien(?, ?, ?)', [$klien, self::BULAN, self::TAHUN]);
         $invoice = DB::table('tbl_invoice')->where('id_klien', $klien)->sole();
         $dokumen = app(InvoiceKlienService::class)->dokumen($invoice->id);
 

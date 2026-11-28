@@ -3,7 +3,6 @@
 namespace Tests\Feature\Keuangan;
 
 use App\Models\Role;
-use App\Services\DatabaseService;
 use Illuminate\Support\Facades\DB;
 use Tests\Concerns\MemakaiDatabaseSji;
 use Tests\TestCase;
@@ -106,7 +105,7 @@ class PencarianKeuanganTest extends TestCase
         DB::table('tbl_payroll')->insert([
             'id_karyawan' => $karyawan, 'periode_bulan' => 9, 'periode_tahun' => self::TAHUN,
             'gaji_pokok' => 4000000, 'total_lembur' => 0, 'potongan_absen' => 0, ]);
-        DatabaseService::callGenerateInvoiceKlien($klien, 9, self::TAHUN);
+        DB::statement('CALL sp_generate_invoice_klien(?, ?, ?)', [$klien, 9, self::TAHUN]);
 
         // Procedure invoice sudah meng-commit transaksi test; samakan status transaksi Laravel dengan aplikasi.
         while (DB::transactionLevel() > 0) {
