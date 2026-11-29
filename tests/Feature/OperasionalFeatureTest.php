@@ -34,7 +34,6 @@ class OperasionalFeatureTest extends TestCase
 
         $response->assertRedirect(route('operasional.klien.create'));
         $response->assertSessionHasErrors([
-            'kode_klien',
             'nama_perusahaan',
             'alamat',
             'pic_nama',
@@ -43,7 +42,7 @@ class OperasionalFeatureTest extends TestCase
         ]);
         $response->assertSessionHas('errors', fn ($errors): bool => $errors
             ->getBag('default')
-            ->first('kode_klien') === 'Kode klien wajib diisi.');
+            ->first('nama_perusahaan') === 'Nama perusahaan wajib diisi.');
     }
 
     public function test_penempatan_calls_database_procedure_with_logged_in_user_id(): void

@@ -16,7 +16,7 @@ trait CreatesTemplateJadwalTables
     {
         Schema::create('tbl_klien', function (Blueprint $table): void {
             $table->increments('id');
-            $table->string('kode_klien');
+            $table->string('kode_klien')->nullable();
             $table->string('nama_perusahaan');
             $table->text('alamat')->nullable();
             $table->string('pic_nama')->nullable();
@@ -28,6 +28,11 @@ trait CreatesTemplateJadwalTables
             $table->decimal('bpjs_nilai', 12, 2)->nullable();
             $table->string('status')->default('Aktif');
         });
+        // Tiruan trg_klien_kode_otomatis (sql/Komponen/26): kode klien = KL + nomor kode terbesar + 1.
+        DB::unprepared("CREATE TRIGGER trg_klien_kode_otomatis AFTER INSERT ON tbl_klien WHEN NEW.kode_klien IS NULL BEGIN
+            UPDATE tbl_klien SET kode_klien = 'KL' || printf('%03d', (SELECT COALESCE(MAX(CAST(SUBSTR(kode_klien, 3) AS INTEGER)), 0) + 1
+                FROM tbl_klien WHERE kode_klien LIKE 'KL%')) WHERE id = NEW.id;
+        END");
         Schema::create('tbl_jenis_layanan', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('nama_layanan');

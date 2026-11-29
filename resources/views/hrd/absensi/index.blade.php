@@ -5,16 +5,13 @@
 @use('App\Support\FormatKolom')
 
 @php
-    $warnaKehadiran = ['Hadir' => 'success', 'Terlambat' => 'warning', 'Izin' => 'info', 'Sakit' => 'info', 'Alpha' => 'danger'];
+    $warnaKehadiran = ['Hadir' => 'success', 'Terlambat' => 'warning', 'Izin' => 'info', 'Sakit' => 'info', 'Cuti' => 'info', 'Alpha' => 'danger'];
 @endphp
 
 @section('content')
     <x-ui.page-header title="Absensi Karyawan" description="Pantau absensi harian karyawan lapangan dan rekap per periode." />
 
-    <nav class="mb-6 flex gap-2 border-b border-gray-200" aria-label="Bagian absensi karyawan">
-        <a href="{{ route('hrd.absensi', ['tab' => 'harian']) }}" @class(['border-b-2 px-4 py-3 text-sm font-medium', 'border-sji-biru text-sji-biru' => $tab === 'harian', 'border-transparent text-gray-500 hover:text-gray-700' => $tab !== 'harian']) @if ($tab === 'harian') aria-current="page" @endif>Absensi Harian</a>
-        <a href="{{ route('hrd.absensi', ['tab' => 'rekap']) }}" @class(['border-b-2 px-4 py-3 text-sm font-medium', 'border-sji-biru text-sji-biru' => $tab === 'rekap', 'border-transparent text-gray-500 hover:text-gray-700' => $tab !== 'rekap']) @if ($tab === 'rekap') aria-current="page" @endif>Rekap Absensi</a>
-    </nav>
+    @include('hrd.absensi._tab', ['tab' => $tab])
 
     @if ($tab === 'rekap')
         @include('hrd.absensi.rekap')
@@ -84,6 +81,8 @@
                                 <td>
                                     <span class="font-medium text-gray-800">{{ $baris->nama }}</span>
                                     <span class="block text-xs text-gray-500">{{ $baris->nip }} &middot; {{ $baris->nama_layanan ?? 'Internal' }}</span>
+                                    <span class="block text-xs text-gray-500">{{ FormatKolom::tanggal($baris->tgl, 'd/m/Y') }}</span>
+                                    <a href="{{ route('hrd.absensi.detail', ['absensi' => $baris->id_absensi] + request()->query()) }}" class="mt-2 inline-block text-xs font-medium text-sji-biru hover:underline">Lihat Detail Absensi</a>
                                 </td>
                                 <td>
                                     {{ $baris->nama_klien ?? '—' }}
@@ -107,8 +106,13 @@
                                     @else
                                         {{ FormatKolom::jam($baris->jam_keluar) }}
                                     @endif
-                                    @if ((int) $baris->jam_lembur > 0)
-                                        <span class="block font-sans text-xs text-gray-500" title="Bekerja melewati jadwal pulang penempatan">Lembur {{ (int) $baris->jam_lembur }} jam</span>
+                                    @if (filled($baris->jam_keluar))
+                                        <span class="block font-sans text-xs text-gray-500" title="Jumlah lembur dalam jam penuh">Lembur {{ (int) $baris->jam_lembur }} jam</span>
+                                        @if (in_array((int) $baris->id_karyawan, $payrollDibuat, true))
+                                            <span class="mt-1 block max-w-48 text-xs text-gray-500">Payroll periode ini sudah dibuat; koreksi ditutup.</span>
+                                        @endif
+                                    @else
+                                        <span class="text-xs text-gray-400">Menunggu check-out</span>
                                     @endif
                                 </td>
                                 <td>
@@ -194,16 +198,22 @@
         </div>
         <div class="card-body grid grid-cols-1 gap-4 md:grid-cols-12">
             <div class="md:col-span-4">
-                <label for="id_karyawan" class="form-label">Karyawan</label>
-                <select id="id_karyawan" name="id_karyawan" required @class(['form-input', 'form-input-error' => $errors->has('id_karyawan')])>
-                    <option value="">&mdash; Pilih karyawan &mdash;</option>
+                @php
+                    // Tombol "Catat" di daftar belum absen mengirim ?karyawan=<id>; isian awal = "Nama (NIP)".
+                    $karyawanAwal = $daftarKaryawan->firstWhere('id', (int) request('karyawan'));
+                @endphp
+                <label for="karyawan" class="form-label">Karyawan</label>
+                <input id="karyawan" name="karyawan" type="text" list="saran-karyawan-ketidakhadiran" required maxlength="150" autocomplete="off"
+                    value="{{ old('karyawan', $karyawanAwal ? $karyawanAwal->nama.' ('.$karyawanAwal->nip.')' : '') }}"
+                    placeholder="Ketik nama atau NIP karyawan"
+                    @class(['form-input', 'form-input-error' => $errors->has('karyawan')])>
+                <datalist id="saran-karyawan-ketidakhadiran">
                     @foreach ($daftarKaryawan as $karyawan)
-                        <option value="{{ $karyawan->id }}" @selected((string) old('id_karyawan', request('karyawan')) === (string) $karyawan->id)>
-                            {{ $karyawan->nama }} ({{ $karyawan->nip }}, {{ $karyawan->kategori }})
-                        </option>
+                        <option value="{{ $karyawan->nama }} ({{ $karyawan->nip }})">{{ $karyawan->kategori }}</option>
                     @endforeach
-                </select>
-                @error('id_karyawan') <p class="form-error">{{ $message }}</p> @enderror
+                </datalist>
+                <p class="form-hint">Ketik nama lengkap atau NIP, atau pilih dari saran yang muncul.</p>
+                @error('karyawan') <p class="form-error">{{ $message }}</p> @enderror
             </div>
             <div class="md:col-span-2">
                 <label for="tgl_ketidakhadiran" class="form-label">Tanggal</label>

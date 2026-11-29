@@ -3,7 +3,6 @@
 namespace Tests\Feature\Keuangan;
 
 use App\Models\Role;
-use App\Services\DatabaseService;
 use App\Services\InvoiceKlienService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -143,9 +142,8 @@ class InvoiceWhatsAppTest extends TestCase
         $this->buatPenempatan($id, $klien, '2099-08-01', null, [], 4000000, 25);
         DB::table('tbl_payroll')->insert([
             'id_karyawan' => $id, 'periode_bulan' => self::BULAN, 'periode_tahun' => self::TAHUN,
-            'gaji_pokok' => 4000000, 'total_lembur' => 0, 'potongan_absen' => 0, 'total_gaji' => 4000000,
-        ]);
-        DatabaseService::callGenerateInvoiceKlien($klien, self::BULAN, self::TAHUN);
+            'gaji_pokok' => 4000000, 'total_lembur' => 0, 'potongan_absen' => 0, ]);
+        DB::statement('CALL sp_generate_invoice_klien(?, ?, ?)', [$klien, self::BULAN, self::TAHUN]);
 
         // Procedure invoice sudah meng-commit transaksi test; samakan status transaksi Laravel dengan aplikasi.
         while (DB::transactionLevel() > 0) {

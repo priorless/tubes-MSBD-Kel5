@@ -33,11 +33,21 @@
         if ($penggunaAktif->hasRole(Role::Hrd)) {
             $menu['HRD'] = [
                 ['Dashboard HRD', 'hrd.dashboard', 'hrd.dashboard'],
+            ];
+            $menu['Data Karyawan'] = [
                 ['Data Karyawan', 'hrd.karyawan.index', 'hrd.karyawan.*'],
                 ['Pool Karyawan', 'hrd.pool', 'hrd.pool'],
                 ['Absensi Karyawan', 'hrd.absensi', 'hrd.absensi'],
-                ['Dokumen Sertifikat', 'hrd.sertifikat.index', 'hrd.sertifikat.*'],
+                ['Koreksi Check-out', 'hrd.koreksi-check-out.index', 'hrd.koreksi-check-out.*'],
+                ['Pengajuan Izin/Cuti', 'hrd.ketidakhadiran.index', 'hrd.ketidakhadiran.*'],
+                ['Sertifikat Karyawan', 'hrd.sertifikat.index', 'hrd.sertifikat.*'],
+            ];
+            $menu['Data Klien'] = [
                 ['Data Klien', 'hrd.klien.index', 'hrd.klien.*'],
+            ];
+            $menu['Monitoring'] = [
+                ['Monitoring Tenaga Kerja', 'hrd.monitoring', 'hrd.monitoring'],
+                ['Catatan Driver', 'hrd.catatan-driver', 'hrd.catatan-driver'],
             ];
         }
 
@@ -53,6 +63,7 @@
                 ['Rotasi Karyawan', 'operasional.rotasi.create', 'operasional.rotasi.*'],
                 ['Jadwal Kerja', 'operasional.jadwal-kerja', 'operasional.jadwal-kerja*'],
                 ['Monitoring Sebaran', 'operasional.monitoring', 'operasional.monitoring'],
+                ['Catatan Driver', 'operasional.catatan-driver', 'operasional.catatan-driver'],
             ];
             $menu['Laporan'] = [
                 ['Rekap & Laporan', 'operasional.rekap.index', 'operasional.rekap.*'],
@@ -70,8 +81,11 @@
         if ($penggunaAktif->hasRole(Role::KaryawanLapangan)) {
             $menu['Portal Karyawan'] = [
                 ['Absensi', 'tenaga-kerja.absensi', 'tenaga-kerja.absensi*'],
-                ['Tukar Shift', 'tenaga-kerja.tukar-shift.index', 'tenaga-kerja.tukar-shift.*'],
+                ['Jadwal Saya', 'tenaga-kerja.jadwal', 'tenaga-kerja.jadwal'],
+                ['Backup Shift', 'tenaga-kerja.tukar-shift.index', 'tenaga-kerja.tukar-shift.*'],
                 ['Riwayat Absensi', 'tenaga-kerja.riwayat', 'tenaga-kerja.riwayat*'],
+                ['Izin / Sakit / Cuti', 'tenaga-kerja.ketidakhadiran.index', 'tenaga-kerja.ketidakhadiran.*'],
+                ['Sertifikat Saya', 'tenaga-kerja.sertifikat', 'tenaga-kerja.sertifikat'],
                 ['Slip Gaji', 'tenaga-kerja.slip-gaji', 'tenaga-kerja.slip-gaji'],
                 ['Profil Saya', 'tenaga-kerja.profil', 'tenaga-kerja.profil'],
             ];
@@ -85,6 +99,9 @@
     // Ikon garis untuk setiap menu sidebar, dikelompokkan per role.
     $ikonDashboard = '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>';
     $ikonGedung = '<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 7h1M14 7h1M9 11h1M14 11h1M9 15h1M14 15h1"/><path d="M10 21v-3h4v3"/>';
+    $ikonCatatan = '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 15l2 2 4-4"/>';
+    $ikonKoreksi = '<path d="M12 8v4l2 2"/><path d="M3.05 11a9 9 0 1 1 .5 4"/><path d="M3 4v5h5"/>';
+    $ikonKetidakhadiran = '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="m10 14 4 4M14 14l-4 4"/>';
     $ikonMenu = [
         'ceo.dashboard' => $ikonDashboard,
         'ceo.klien' => $ikonGedung,
@@ -95,7 +112,14 @@
         'hrd.absensi' => '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>',
         'hrd.sertifikat.index' => '<circle cx="12" cy="8" r="6"/><path d="M15.48 12.89 17 22l-5-3-5 3 1.52-9.11"/>',
         'hrd.klien.index' => $ikonGedung,
+        'hrd.monitoring' => '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/>',
+        'hrd.catatan-driver' => $ikonCatatan,
+        'hrd.koreksi-check-out.index' => $ikonKoreksi,
+        'hrd.ketidakhadiran.index' => $ikonKetidakhadiran,
+        'tenaga-kerja.ketidakhadiran.index' => $ikonKetidakhadiran,
+        'tenaga-kerja.sertifikat' => '<circle cx="12" cy="8" r="6"/><path d="M15.48 12.89 17 22l-5-3-5 3 1.52-9.11"/>',
         'operasional.beranda' => $ikonDashboard,
+        'operasional.catatan-driver' => $ikonCatatan,
         'operasional.klien.index' => $ikonGedung,
         'operasional.penempatan.index' => '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-3.9 3.1-7 7-7s7 3.1 7 7"/><path d="m16 11 2 2 4-4"/>',
         'operasional.rotasi.create' => '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
@@ -106,6 +130,7 @@
         'keuangan.payroll.index' => '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/>',
         'keuangan.invoice.index' => '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1z"/><path d="M8 8h8M8 12h8M8 16h5"/>',
         'tenaga-kerja.absensi' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+        'tenaga-kerja.jadwal' => '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M8 14h2M14 14h2M8 18h2"/>',
         'tenaga-kerja.tukar-shift.index' => '<path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>',
         'tenaga-kerja.riwayat' => '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="m9 16 2 2 4-4"/>',
         'tenaga-kerja.slip-gaji' => '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 18v-6M9.5 14.5h4a1.5 1.5 0 0 0 0-3h-3a1.5 1.5 0 0 1 0-3h4"/>',
@@ -134,9 +159,9 @@
 
 <div class="flex min-h-screen">
     {{-- Latar gelap saat sidebar dibuka di layar kecil --}}
-    <div id="sidebarBackdrop" class="fixed inset-0 z-30 hidden bg-gray-900/50 md:hidden" data-sidebar-close></div>
+    <div id="sidebarBackdrop" class="fixed inset-0 z-(--lapis-latar) hidden bg-gray-900/50 md:hidden" data-sidebar-close></div>
 
-    <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 flex w-64 -translate-x-full flex-col bg-sji-biru-tua text-blue-100 transition-transform md:sticky md:top-0 md:h-screen md:translate-x-0">
+    <aside id="sidebar" class="fixed inset-y-0 left-0 z-(--lapis-sidebar) flex w-64 -translate-x-full flex-col bg-sji-biru-tua text-blue-100 transition-transform md:sticky md:top-0 md:h-screen md:translate-x-0">
         <a href="{{ $penggunaAktif?->homeUrl() ?? url('/') }}" class="flex items-center gap-3 border-b border-white/10 px-5 py-4">
             <img src="{{ asset('images/logo-sji.png') }}" alt="Logo PT Satu Jaya Indonesia" class="size-10 object-contain">
             <span class="leading-tight">
@@ -145,7 +170,7 @@
             </span>
         </a>
 
-        <nav class="flex-1 space-y-6 overflow-y-auto px-3 py-6" aria-label="Menu utama">
+        <nav id="sidebarMenu" class="flex-1 space-y-6 overflow-y-auto px-3 py-6" aria-label="Menu utama">
             @foreach ($menu as $grup => $itemMenu)
                 <div>
                     <p class="px-3 text-xs font-semibold tracking-wider text-blue-300/70 uppercase">{{ $grup }}</p>
@@ -167,7 +192,7 @@
                                     {{ $label }}
                                     @if (($badgeMenu[$namaRoute] ?? 0) > 0)
                                         <span class="ml-auto rounded-full bg-sji-emas px-2 py-0.5 text-xs font-bold text-sji-biru-tua"
-                                              title="{{ $badgeMenu[$namaRoute] }} pengajuan tukar shift menunggu persetujuan"
+                                              title="{{ $badgeMenu[$namaRoute] }} {{ $judulBadgeMenu[$namaRoute] ?? '' }}"
                                               data-badge-menu="{{ $namaRoute }}">{{ $badgeMenu[$namaRoute] }}</span>
                                     @endif
                                 </a>
@@ -184,7 +209,7 @@
     </aside>
 
     <div class="flex min-w-0 flex-1 flex-col">
-        <header class="app-header sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-gray-200 bg-white/95 px-4 backdrop-blur sm:px-6">
+        <header class="app-header sticky top-0 z-(--lapis-header) flex h-16 items-center justify-between gap-4 border-b border-gray-200 bg-white/95 px-4 backdrop-blur sm:px-6">
             <div class="flex min-w-0 items-center gap-3">
                 <button type="button" class="rounded-md p-2 text-gray-500 hover:bg-gray-100 md:hidden" data-sidebar-open aria-label="Buka menu">
                     <svg class="size-5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
@@ -242,6 +267,19 @@
         document.querySelectorAll('[data-sidebar-open]').forEach((el) => el.addEventListener('click', () => setTerbuka(true)));
         document.querySelectorAll('[data-sidebar-close]').forEach((el) => el.addEventListener('click', () => setTerbuka(false)));
         document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setTerbuka(false); });
+        const menu = document.getElementById('sidebarMenu');
+        if (menu) {
+            const kunci = 'sji.sidebar.scroll';
+            try {
+                const tersimpan = sessionStorage.getItem(kunci);
+                if (tersimpan !== null) {
+                    menu.scrollTop = Number(tersimpan);
+                }
+            } catch (e) {}
+            window.addEventListener('pagehide', () => {
+                try { sessionStorage.setItem(kunci, String(menu.scrollTop)); } catch (e) {}
+            });
+        }
         document.querySelectorAll('[data-flash-close]').forEach((el) => el.addEventListener('click', () => el.closest('[role="alert"]').remove()));
     })();
 </script>

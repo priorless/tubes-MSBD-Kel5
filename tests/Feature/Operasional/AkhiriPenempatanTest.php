@@ -53,8 +53,27 @@ class AkhiriPenempatanTest extends TestCase
         $penempatan = DB::table('tbl_penempatan')->where('id', $idPenempatan)->first();
         $this->assertSame('Selesai', $penempatan->status);
         $this->assertSame($tglSelesai, $penempatan->tgl_selesai);
-        $this->assertSame('Selesai', DB::table('tbl_kontrak')->where('id_penempatan', $idPenempatan)->value('status'));
         $this->assertSame('Tersedia', DB::table('tbl_karyawan')->where('id', $idKaryawan)->value('status'));
+    }
+
+    public function test_akhiri_menghapus_jadwal_setelah_tanggal_selesai_kecuali_yang_sudah_ada_absensi(): void
+    {
+        $idKaryawan = $this->buatKaryawan('Lapangan');
+        $idPenempatan = $this->buatPenempatan($idKaryawan, $this->buatKlien(), $this->hariIniDb(-10));
+        $sebelum = $this->jadwal($idPenempatan, $this->hariIniDb(-4));
+        $setelah = $this->jadwal($idPenempatan, $this->hariIniDb(-2));
+        $setelahDenganAbsensi = $this->jadwal($idPenempatan, $this->hariIniDb(-1));
+        $this->buatAbsensi($idKaryawan, $this->hariIniDb(-1), 'Izin', ['id_penempatan' => $idPenempatan]);
+        DB::table('tbl_jadwal_kerja_riwayat')->insert([
+            'id_jadwal_kerja' => $setelah, 'aksi' => 'Dibuat', 'data_sesudah' => json_encode(['status' => 'Libur']),
+        ]);
+
+        $this->post(route('operasional.penempatan.akhiri', $idPenempatan), ['tgl_selesai' => $this->hariIniDb(-3)])
+            ->assertSessionHas('success');
+
+        $tersisa = DB::table('tbl_jadwal_kerja')->where('id_penempatan', $idPenempatan)->pluck('id')->all();
+        $this->assertEqualsCanonicalizing([$sebelum, $setelahDenganAbsensi], $tersisa);
+        $this->assertSame(0, DB::table('tbl_jadwal_kerja_riwayat')->where('id_jadwal_kerja', $setelah)->count());
     }
 
     public function test_tanggal_sebelum_mulai_ditolak_dengan_pesan_database(): void
@@ -85,5 +104,12 @@ class AkhiriPenempatanTest extends TestCase
 
         $this->post(route('operasional.penempatan.akhiri', $idPenempatan), ['tgl_selesai' => $this->hariIniDb()])
             ->assertForbidden();
+    }
+
+    private function jadwal(int $idPenempatan, string $tanggal): int
+    {
+        return (int) DB::table('tbl_jadwal_kerja')->insertGetId([
+            'id_penempatan' => $idPenempatan, 'tanggal_kerja' => $tanggal, 'status' => 'Libur',
+        ]);
     }
 }

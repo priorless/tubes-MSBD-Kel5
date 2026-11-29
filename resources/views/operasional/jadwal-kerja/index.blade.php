@@ -27,7 +27,7 @@
                 <form method="GET" action="{{ route('operasional.jadwal-kerja') }}" class="grid grid-cols-1 items-end gap-4 md:grid-cols-[1fr_2fr_1fr_auto]">
                     <div>
                         <label for="id_klien" class="form-label">Pilih Klien</label>
-                        <select id="id_klien" name="id_klien" class="form-input" onchange="this.form.id_karyawan.value = ''; this.form.submit()">
+                        <select id="id_klien" name="id_klien" class="form-input" data-cari="Ketik nama klien..." onchange="this.form.id_karyawan.value = ''; this.form.submit()">
                             <option value="">Semua klien</option>
                             @foreach ($daftarKlienFilter as $item)
                                 <option value="{{ $item->id }}" @selected($idKlien === (int) $item->id)>{{ $item->nama_perusahaan }}</option>
@@ -36,7 +36,7 @@
                     </div>
                     <div>
                         <label for="id_karyawan" class="form-label">Pilih Karyawan</label>
-                        <select id="id_karyawan" name="id_karyawan" class="form-input">
+                        <select id="id_karyawan" name="id_karyawan" class="form-input" data-cari="Ketik NIP atau nama karyawan...">
                             <option value="">Pilih karyawan</option>
                             @foreach ($daftarKaryawan as $item)
                                 <option value="{{ $item->id }}" @selected($idKaryawan === (int) $item->id)>
@@ -301,7 +301,7 @@
                                         <fieldset id="bagian-template-bersama" class="grid grid-cols-1 gap-4 md:col-span-2 md:grid-cols-2" @if ($jenisTemplateAwal !== 'Bersama') hidden disabled @endif>
                                             <div>
                                                 <label for="id_klien_template" class="form-label">Klien</label>
-                                                <select id="id_klien_template" name="id_klien" class="form-input">
+                                                <select id="id_klien_template" name="id_klien" data-cari="Ketik nama klien..." class="form-input">
                                                     @foreach ($daftarKlienTemplate as $item)
                                                         <option value="{{ $item->id }}" @selected((string) old('id_klien', $penempatanAktif?->id_klien) === (string) $item->id)>{{ $item->nama_perusahaan }}</option>
                                                     @endforeach
@@ -424,7 +424,7 @@
             (() => {
                 const form = document.getElementById('panel-tanggal');
                 const selTanggal = Array.from(document.querySelectorAll('#kalender-jadwal button[data-tanggal]'));
-                const terpilih = new Set(@json(array_values((array) old('tanggal', []))));
+                const terpilih = new Set();
                 const inputTanggal = document.getElementById('input-tanggal');
                 const daftar = document.getElementById('daftar-dipilih');
                 const kosong = document.getElementById('kosong-dipilih');
@@ -437,6 +437,28 @@
                 const tombolJadikanKerja = document.getElementById('tombol-jadikan-kerja');
                 let indeksTerakhir = null;
 
+                // Pilihan lintas bulan disimpan di sessionStorage per karyawan.
+                const KEY_STORAGE = `sji.jadwal.pilihan.{{ $karyawanTerpilih->id }}`;
+                const simpanStorage = () => {
+                    try { sessionStorage.setItem(KEY_STORAGE, JSON.stringify([...terpilih])); } catch {}
+                };
+                const hapusStorage = () => {
+                    try { sessionStorage.removeItem(KEY_STORAGE); } catch {}
+                };
+
+                // Inisialisasi: gunakan old() dari redirect validasi gagal, lalu sessionStorage lintas bulan.
+                const oldTanggal = @json(array_values((array) old('tanggal', [])));
+                if (oldTanggal.length > 0) {
+                    oldTanggal.forEach((tgl) => terpilih.add(tgl));
+                    simpanStorage();
+                } else {
+                    try {
+                        JSON.parse(sessionStorage.getItem(KEY_STORAGE) ?? '[]').forEach((tgl) => terpilih.add(tgl));
+                    } catch {}
+                }
+
+                const labelTanggal = (tglStr) => tglStr.slice(8, 10) + '/' + tglStr.slice(5, 7);
+
                 const tampilkanPesan = (teks) => {
                     pesan.textContent = teks;
                     pesan.hidden = teks === '';
@@ -445,7 +467,9 @@
                 const render = () => {
                     inputTanggal.replaceChildren();
                     daftar.replaceChildren();
-                    const urut = selTanggal.filter((sel) => terpilih.has(sel.dataset.tanggal));
+
+                    // Peta tanggal → elemen kalender bulan ini.
+                    const mapSel = new Map(selTanggal.map((sel) => [sel.dataset.tanggal, sel]));
 
                     selTanggal.forEach((sel) => {
                         const aktif = terpilih.has(sel.dataset.tanggal);
@@ -456,31 +480,39 @@
                         sel.classList.toggle('bg-blue-50', aktif);
                     });
 
-                    urut.forEach((sel) => {
+                    const semuaTerpilih = [...terpilih].sort();
+
+                    semuaTerpilih.forEach((tgl) => {
                         const input = document.createElement('input');
                         input.type = 'hidden';
                         input.name = 'tanggal[]';
-                        input.value = sel.dataset.tanggal;
+                        input.value = tgl;
                         inputTanggal.append(input);
+
+                        const sel = mapSel.get(tgl);
+                        const label = sel ? sel.dataset.label : labelTanggal(tgl);
 
                         const chip = document.createElement('button');
                         chip.type = 'button';
                         chip.className = 'badge badge-info';
-                        chip.textContent = sel.dataset.label + ' ×';
+                        chip.textContent = label + ' ×';
                         chip.title = 'Hapus tanggal ini dari pilihan';
                         chip.addEventListener('click', () => {
-                            terpilih.delete(sel.dataset.tanggal);
+                            terpilih.delete(tgl);
+                            simpanStorage();
                             render();
                         });
                         daftar.append(chip);
                     });
 
-                    jumlah.textContent = urut.length;
-                    kosong.hidden = urut.length > 0;
+                    jumlah.textContent = semuaTerpilih.length;
+                    kosong.hidden = semuaTerpilih.length > 0;
                     document.querySelectorAll('.js-butuh-pilihan').forEach((tombol) => {
-                        tombol.disabled = urut.length === 0;
+                        tombol.disabled = semuaTerpilih.length === 0;
                     });
-                    tombolJadikanKerja.disabled = !urut.some((sel) => sel.dataset.status === 'Libur');
+                    tombolJadikanKerja.disabled = !selTanggal.some(
+                        (sel) => terpilih.has(sel.dataset.tanggal) && sel.dataset.status === 'Libur',
+                    );
                 };
 
                 selTanggal.forEach((sel, indeks) => {
@@ -495,6 +527,7 @@
                         }
                         indeksTerakhir = indeks;
                         tampilkanPesan('');
+                        simpanStorage();
                         render();
                     });
                 });
@@ -529,6 +562,7 @@
                 document.getElementById('tombol-batal').addEventListener('click', () => {
                     terpilih.clear();
                     indeksTerakhir = null;
+                    hapusStorage();
                     tampilkanPesan('');
                     render();
                 });
@@ -544,7 +578,10 @@
                         event.preventDefault();
                         tampilkanPesan('Pilih jam tersimpan atau isi jam masuk dan jam pulang terlebih dahulu.');
                         (jamMasuk.value ? jamPulang : jamMasuk).focus();
+                        return;
                     }
+                    // Hapus storage sebelum submit agar tidak muncul kembali setelah berhasil.
+                    hapusStorage();
                 });
 
                 perbaruiDurasi();

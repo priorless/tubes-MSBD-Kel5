@@ -42,9 +42,7 @@
             <h1 class="tk-heading text-2xl font-extrabold text-gray-900 sm:text-3xl">
                 <span id="tkSapaan">Halo</span>, {{ $namaKaryawan }}
             </h1>
-            <p class="mt-1 text-sm text-gray-500">
-                Catat kehadiran, pantau aktivitas kerja, dan kelola jadwal shift Anda.
-            </p>
+           
         </div>
 
         {{-- Kotak Jam Server Ringkas di Kanan Atas --}}
@@ -75,7 +73,7 @@
                 <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
                     <div class="flex items-center gap-2.5">
                         <h2 class="card-title text-lg font-bold text-gray-900">Aksi Kehadiran</h2>
-                        <span class="text-[11px] text-gray-400 transition-opacity group-hover:opacity-0">&middot; Arahkan kursor untuk aturan</span>
+                        
                     </div>
                     <span class="badge" id="tkStatusBadge"><span id="tkStatusLabel">{{ $label[$status] }}</span></span>
                 </div>
@@ -90,9 +88,7 @@
                                     Check-in dibuka sejak <b>{{ $shiftAktif->bukaCheckIn()->format('H:i') }} WIB</b>.
                                 </p>
                             @else
-                                <p class="mt-1 text-sm text-gray-500">
-                                    Unggah foto selfie berlokasi saat Anda mulai bekerja.
-                                </p>
+                                
                             @endif
                         </div>
 
@@ -145,21 +141,22 @@
                     <div class="flex items-center gap-4 rounded-xl bg-emerald-50/70 p-4">
                         <div class="flex size-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-xl font-bold text-emerald-600">&#10003;</div>
                         <div>
-                            <p class="tk-heading text-sm font-bold text-gray-800">Absensi hari ini selesai</p>
-                            <p class="mt-0.5 text-xs text-gray-500">Terima kasih atas kerja keras Anda hari ini, sampai jumpa besok!</p>
+                            @if ($hariIni && $kolomMasuk && blank($hariIni->{$kolomMasuk} ?? null) && in_array($statusDb, ['Izin', 'Sakit', 'Cuti', 'Alpha'], true))
+                                <p class="tk-heading text-sm font-bold text-gray-800">Hari ini Anda tercatat {{ $statusDb }}</p>
+                                <p class="mt-0.5 text-xs text-gray-500">Tidak perlu check-in. Hubungi HRD bila catatan ini tidak sesuai.</p>
+                            @else
+                                <p class="tk-heading text-sm font-bold text-gray-800">Absensi hari ini selesai</p>
+                                <p class="mt-0.5 text-xs text-gray-500">Terima kasih atas kerja keras Anda hari ini, sampai jumpa besok!</p>
+                            @endif
                         </div>
                     </div>
                 </div>
 
-                {{-- Keterangan Panjang: Sembunyi secara default, muncul saat hover ke kartu --}}
-                <div class="grid grid-rows-[0fr] opacity-0 transition-all duration-300 ease-out group-hover:mt-4 group-hover:grid-rows-[1fr] group-hover:opacity-100">
-                    <div class="overflow-hidden">
-                        <p class="rounded-lg bg-gray-50 px-3.5 py-2.5 text-xs leading-relaxed text-gray-500" id="tkInfoLokasi">
-                            Check-in dibuka {{ (int) config('tenaga_kerja.absensi.buka_check_in_menit', 30) }} menit sebelum shift dimulai dan hanya untuk shift Anda yang dijadwalkan Operasional. Wajib mengunggah foto wajah disertai keterangan tanggal, jam, dan lokasi.
-                        </p>
-                    </div>
-                </div>
+                
             </section>
+
+            {{-- Lupa check-out hari sebelumnya (tampil hanya bila ada) --}}
+            @include('tenaga-kerja._lupa-check-out')
 
             {{-- 2. Dokumentasi & Monitoring Aktivitas per Jam / Perjalanan --}}
             @if ($jenisMonitoring && $monitoring['tersedia'])
@@ -222,7 +219,7 @@
 
                     {{-- Lokasi Penempatan --}}
                     <div class="my-4 border-t border-white/15"></div>
-                    <div class="relative z-10">
+                    <div class="relative z-(--lapis-isi)">
                         <p class="text-[11px] font-semibold uppercase tracking-wider text-blue-200">Lokasi Penempatan</p>
                         <p class="tk-heading mt-1 text-sm font-bold text-white">{{ $penugasan->nama_klien }}</p>
                         <p class="text-xs text-blue-100">{{ $penugasan->lokasi_kerja }}</p>
@@ -233,7 +230,7 @@
 
                     {{-- Foto absensi & dokumentasi sesuai jenis layanan --}}
                     <div class="my-4 border-t border-white/15"></div>
-                    <div class="relative z-10">
+                    <div class="relative z-(--lapis-isi)">
                         <p class="text-[11px] font-semibold uppercase tracking-wider text-blue-200">Foto Absensi</p>
                         <p class="mt-1 text-sm font-bold text-white">Wajib saat check-in &amp; check-out</p>
                         @if ($jenisMonitoring === \App\Services\LaporanAktivitasService::JENIS_BERKALA)
@@ -359,13 +356,13 @@
         </div>
     </dialog>
 
-    {{-- ===================== Tukar shift: dipindah ke halaman tersendiri ===================== --}}
+    {{-- ===================== Backup shift: halaman tersendiri ===================== --}}
     <a href="{{ route('tenaga-kerja.tukar-shift.index') }}" class="tk-reveal card group flex items-center justify-between gap-4 p-5 transition hover:border-sji-biru hover:shadow-md">
         <div>
             <p class="tk-heading flex items-center gap-2 font-bold text-gray-800">
-                Tukar Shift dengan Rekan
+                Backup Shift dengan Rekan
             </p>
-            <p class="text-sm text-gray-500">Ajukan atau batalkan pertukaran shift dengan rekan satu layanan di lokasi yang sama</p>
+            <p class="text-sm text-gray-500">Minta rekan sejabatan menggantikan shift Anda, atau tanggapi permintaan rekan</p>
         </div>
         <span class="text-gray-400 transition group-hover:translate-x-1 group-hover:text-sji-biru">&rarr;</span>
     </a>

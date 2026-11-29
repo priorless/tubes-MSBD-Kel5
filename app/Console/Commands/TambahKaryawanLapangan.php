@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\DatabaseService;
+use App\Support\AkunKaryawan;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -75,7 +76,12 @@ class TambahKaryawanLapangan extends Command
 
         try {
             $idKaryawan = DB::transaction(
-                fn (): int => DB::table('tbl_karyawan')->insertGetId([...$validator->validated(), 'kategori' => 'Lapangan'])
+                function () use ($validator): int {
+                    $id = DB::table('tbl_karyawan')->insertGetId([...$validator->validated(), 'kategori' => 'Lapangan']);
+                    AkunKaryawan::pasangPasswordAwal($id, (string) $validator->validated()['nip']);
+
+                    return $id;
+                }
             );
         } catch (QueryException $exception) {
             $this->error($this->pesanGagal($exception));

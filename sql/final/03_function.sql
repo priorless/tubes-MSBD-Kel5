@@ -1,10 +1,27 @@
 -- ============================================================
 -- sql/final/03_function.sql — Function
--- Diekspor dari database db_sji (MySQL 8) setelah Finalisasi Tahap 1–10. DEFINER dihapus agar bisa diimpor
--- di komputer lain. Urutan impor: lihat sql/README.md.
+-- Diekspor dari database db_sji (MySQL 8) setelah migration terakhir (sql/Komponen/27). DEFINER dihapus agar bisa
+-- diimpor di komputer lain. Urutan impor: lihat sql/README.md.
 -- ============================================================
 
+-- Charset koneksi saat impor: klien mysql di Windows memakai cp850 bila tidak diatur.
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
+
 DELIMITER //
+
+DROP FUNCTION IF EXISTS `fn_gaji_pokok_berlaku` //
+CREATE FUNCTION `fn_gaji_pokok_berlaku`(p_id_karyawan INT, p_bulan INT, p_tahun INT) RETURNS decimal(12,2)
+    READS SQL DATA
+BEGIN
+  RETURN (
+    SELECT gaji_pokok FROM tbl_komponen_gaji
+    WHERE id_karyawan = p_id_karyawan
+      AND gaji_pokok IS NOT NULL
+      AND periode_tahun * 12 + periode_bulan <= p_tahun * 12 + p_bulan
+    ORDER BY periode_tahun DESC, periode_bulan DESC
+    LIMIT 1
+  );
+END //
 
 DROP FUNCTION IF EXISTS `fn_hari_kerja_kontrak` //
 CREATE FUNCTION `fn_hari_kerja_kontrak`(p_id_karyawan INT, p_awal DATE, p_akhir DATE) RETURNS int
@@ -22,18 +39,12 @@ BEGIN
   );
 END //
 
-DROP FUNCTION IF EXISTS `fn_hari_kerja_roster` //
-CREATE FUNCTION `fn_hari_kerja_roster`(p_id_karyawan INT, p_awal DATE, p_akhir DATE) RETURNS int
-    READS SQL DATA
-BEGIN
-  RETURN fn_hari_kerja_roster_klien(p_id_karyawan, NULL, p_awal, p_akhir);
-END //
-
 DROP FUNCTION IF EXISTS `fn_hari_kerja_roster_klien` //
 CREATE FUNCTION `fn_hari_kerja_roster_klien`(p_id_karyawan INT, p_id_klien INT, p_awal DATE, p_akhir DATE) RETURNS int
     READS SQL DATA
 BEGIN
   -- Tanggal berstatus Kerja di roster, lintas penempatan; satu tanggal dihitung sekali.
+  -- Jadwal yang digantikan rekan (backup shift) bukan hari wajib pemilik jadwal.
   RETURN (
     SELECT COUNT(DISTINCT j.tanggal_kerja)
     FROM tbl_jadwal_kerja j
@@ -41,6 +52,7 @@ BEGIN
     WHERE p.id_karyawan = p_id_karyawan
       AND (p_id_klien IS NULL OR p.id_klien = p_id_klien)
       AND j.status = 'Kerja'
+      AND j.id_karyawan_pengganti IS NULL
       AND j.tanggal_kerja BETWEEN p_awal AND p_akhir
       AND j.tanggal_kerja >= p.tgl_mulai
       AND (p.tgl_selesai IS NULL OR j.tanggal_kerja <= p.tgl_selesai)
@@ -68,19 +80,13 @@ BEGIN
   );
 END //
 
-DROP FUNCTION IF EXISTS `fn_hari_tanpa_jadwal` //
-CREATE FUNCTION `fn_hari_tanpa_jadwal`(p_id_karyawan INT, p_awal DATE, p_akhir DATE) RETURNS int
-    READS SQL DATA
-BEGIN
-  RETURN fn_hari_tanpa_jadwal_klien(p_id_karyawan, NULL, p_awal, p_akhir);
-END //
-
 DROP FUNCTION IF EXISTS `fn_hari_tanpa_jadwal_klien` //
 CREATE FUNCTION `fn_hari_tanpa_jadwal_klien`(p_id_karyawan INT, p_id_klien INT, p_awal DATE, p_akhir DATE) RETURNS int
     READS SQL DATA
 BEGIN
   -- Hari dalam masa penempatan yang belum punya baris jadwal (Kerja maupun Libur). Baris jadwal di luar masa
-  -- penempatannya (sisa sebelum penempatan diperpendek oleh rotasi) tidak dihitung, sama dengan fn_hari_kerja_roster.
+  -- penempatannya (sisa sebelum penempatan diperpendek oleh rotasi) tidak dihitung, sama dengan fn_hari_kerja_roster_klien.
+  -- Hari ketika karyawan bertugas sebagai pengganti (backup shift) juga tidak dihitung: hari itu dibayar upah_backup.
   RETURN (
     WITH RECURSIVE hari AS (
       SELECT p_awal AS tgl
@@ -104,6 +110,10 @@ BEGIN
         AND j.tanggal_kerja >= p.tgl_mulai
         AND (p.tgl_selesai IS NULL OR j.tanggal_kerja <= p.tgl_selesai)
     )
+    AND NOT EXISTS (
+      SELECT 1 FROM tbl_jadwal_kerja jb
+      WHERE jb.id_karyawan_pengganti = p_id_karyawan AND jb.tanggal_kerja = h.tgl
+    )
   );
 END //
 
@@ -121,13 +131,6 @@ CREATE FUNCTION `fn_hitung_jam_kerja`(p_jam_masuk TIME, p_jam_keluar TIME) RETUR
     DETERMINISTIC
 BEGIN
   RETURN FLOOR(MOD(TIME_TO_SEC(p_jam_keluar) - TIME_TO_SEC(p_jam_masuk) + 86400, 86400) / 3600);
-END //
-
-DROP FUNCTION IF EXISTS `fn_hitung_lembur` //
-CREATE FUNCTION `fn_hitung_lembur`(p_jam_lembur INT) RETURNS decimal(12,2)
-    DETERMINISTIC
-BEGIN
-  RETURN p_jam_lembur * 25000;
 END //
 
 DROP FUNCTION IF EXISTS `fn_hitung_potongan_absen` //
@@ -209,38 +212,6 @@ BEGIN
     + GREATEST(v_pkp - 5000000000, 0) * 0.35, 0);
 END //
 
-DROP FUNCTION IF EXISTS `fn_profit_klien` //
-CREATE FUNCTION `fn_profit_klien`(p_id_klien INT, p_bulan INT, p_tahun INT) RETURNS decimal(12,2)
-    READS SQL DATA
-BEGIN
-  DECLARE v_masuk DECIMAL(12,2);
-  DECLARE v_keluar DECIMAL(12,2);
-  DECLARE v_awal DATE;
-  DECLARE v_akhir DATE;
-  SET v_awal = CONCAT(p_tahun, '-', LPAD(p_bulan, 2, '0'), '-01');
-  SET v_akhir = LAST_DAY(v_awal);
-
-  SELECT COALESCE(SUM(total_tagihan), 0) INTO v_masuk FROM tbl_invoice
-  WHERE id_klien = p_id_klien AND periode_bulan = p_bulan AND periode_tahun = p_tahun;
-
-  SELECT COALESCE(SUM(ROUND(
-           py.total_gaji
-           * fn_hari_penempatan(py.id_karyawan, p_id_klien, v_awal, v_akhir)
-           / NULLIF(fn_total_hari_klien(py.id_karyawan, v_awal, v_akhir), 0), 2)), 0)
-  INTO v_keluar
-  FROM tbl_payroll py
-  WHERE py.periode_bulan = p_bulan AND py.periode_tahun = p_tahun
-    AND EXISTS (
-      SELECT 1 FROM tbl_penempatan pn
-      WHERE pn.id_karyawan = py.id_karyawan
-        AND pn.id_klien = p_id_klien
-        AND pn.tgl_mulai <= v_akhir
-        AND (pn.tgl_selesai IS NULL OR pn.tgl_selesai >= v_awal)
-    );
-
-  RETURN v_masuk - v_keluar;
-END //
-
 DROP FUNCTION IF EXISTS `fn_ptkp_tahunan` //
 CREATE FUNCTION `fn_ptkp_tahunan`(p_id_karyawan INT) RETURNS decimal(15,2)
     READS SQL DATA
@@ -261,12 +232,15 @@ DROP FUNCTION IF EXISTS `fn_status_roster` //
 CREATE FUNCTION `fn_status_roster`(p_id_karyawan INT, p_tgl DATE) RETURNS varchar(5) CHARSET utf8mb4 COLLATE utf8mb4_unicode_ci
     READS SQL DATA
 BEGIN
-  -- 'Kerja' bila ada jadwal Kerja di penempatan mana pun pada tanggal itu, 'Libur' bila hanya Libur, NULL bila belum dijadwalkan.
+  -- 'Kerja' bila ada jadwal Kerja miliknya sendiri (tidak digantikan) di penempatan mana pun pada tanggal itu.
+  -- 'Libur' bila hanya Libur, jadwalnya digantikan rekan, atau ia bertugas sebagai pengganti (backup shift),
+  -- sehingga absensi backup dibayar sebagai upah_backup. NULL bila belum dijadwalkan.
   RETURN (
-    SELECT CASE WHEN SUM(j.status = 'Kerja') > 0 THEN 'Kerja' WHEN COUNT(*) > 0 THEN 'Libur' END
+    SELECT CASE WHEN SUM(j.status = 'Kerja' AND j.id_karyawan_pengganti IS NULL AND p.id_karyawan = p_id_karyawan) > 0 THEN 'Kerja'
+                WHEN COUNT(*) > 0 THEN 'Libur' END
     FROM tbl_jadwal_kerja j
     JOIN tbl_penempatan p ON p.id = j.id_penempatan
-    WHERE p.id_karyawan = p_id_karyawan AND j.tanggal_kerja = p_tgl
+    WHERE (p.id_karyawan = p_id_karyawan OR j.id_karyawan_pengganti = p_id_karyawan) AND j.tanggal_kerja = p_tgl
   );
 END //
 

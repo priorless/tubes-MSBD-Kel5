@@ -8,9 +8,8 @@ use Tests\Concerns\MemakaiDatabaseSji;
 use Tests\TestCase;
 
 /**
- * v_arus_kas_bulanan dan profit_bulan_berjalan (v_dashboard_eksekutif) dari sql/Komponen/21_arus_kas_dari_transaksi.sql:
- * pemasukan = invoice Lunas (tgl_pembayaran), pengeluaran = payroll Sudah Lunas (total_gaji, tgl_bayar),
- * ditambah baris tbl_mutasi_keuangan. Data uji di dalam transaksi MemakaiDatabaseSji sehingga di-rollback.
+ * v_arus_kas_bulanan dan profit_bulan_berjalan (v_dashboard_eksekutif): pemasukan = invoice Lunas (tgl_pembayaran),
+ * pengeluaran = payroll Sudah Lunas (total_gaji, tgl_bayar). tbl_mutasi_keuangan dihapus (sql/Komponen/25_audit_db.sql). Data uji di dalam transaksi MemakaiDatabaseSji sehingga di-rollback.
  */
 class ArusKasDariTransaksiTest extends TestCase
 {
@@ -73,37 +72,23 @@ class ArusKasDariTransaksiTest extends TestCase
             'periode_bulan' => $bulan,
             'periode_tahun' => $tahun,
             'gaji_pokok' => $totalGaji,
-            'total_gaji' => $totalGaji,
             'status_bayar' => $statusBayar,
             'tgl_bayar' => $tglBayar,
         ]);
     }
 
-    private function buatMutasi(string $jenis, string $tgl, float $nominal): void
-    {
-        DB::table('tbl_mutasi_keuangan')->insert([
-            'tgl_mutasi' => $tgl,
-            'jenis' => $jenis,
-            'referensi' => 'UJI',
-            'keterangan' => 'Mutasi lama uji arus kas',
-            'nominal' => $nominal,
-        ]);
-    }
-
-    public function test_arus_kas_bulanan_dari_invoice_lunas_payroll_lunas_dan_mutasi_lama(): void
+    public function test_arus_kas_bulanan_hanya_dari_invoice_lunas_dan_payroll_lunas(): void
     {
         $this->buatInvoice('Lunas', '2099-03-10', 10000000);
         $this->buatInvoice('Belum Lunas', null, 7000000);
         $this->buatPayroll('Sudah Lunas', '2099-03-05', 3000000);
         $this->buatPayroll('Belum Dibayar', null, 2500000);
-        $this->buatMutasi('Pemasukan', '2099-03-20', 500000);
-        $this->buatMutasi('Pengeluaran', '2099-03-21', 200000);
 
         $kas = DB::table('v_arus_kas_bulanan')->where('tahun', 2099)->where('bulan', 3)->sole();
 
-        $this->assertEqualsWithDelta(10500000, (float) $kas->total_masuk, 0.001);
-        $this->assertEqualsWithDelta(3200000, (float) $kas->total_keluar, 0.001);
-        $this->assertEqualsWithDelta(7300000, (float) $kas->selisih, 0.001);
+        $this->assertEqualsWithDelta(10000000, (float) $kas->total_masuk, 0.001);
+        $this->assertEqualsWithDelta(3000000, (float) $kas->total_keluar, 0.001);
+        $this->assertEqualsWithDelta(7000000, (float) $kas->selisih, 0.001);
         $this->assertSame(0, DB::table('v_arus_kas_bulanan')->where('tahun', 2099)->where('bulan', 2)->count());
     }
 
@@ -116,10 +101,9 @@ class ArusKasDariTransaksiTest extends TestCase
         $this->buatInvoice('Lunas', '2000-01-15', 9999999);
         $this->buatPayroll('Sudah Lunas', $hariIni, 2500000);
         $this->buatPayroll('Belum Dibayar', null, 1111111);
-        $this->buatMutasi('Pengeluaran', $hariIni, 300000);
 
         $profit = (float) DB::table('v_dashboard_eksekutif')->value('profit_bulan_berjalan');
 
-        $this->assertEqualsWithDelta($profitAwal + 8000000 - 2500000 - 300000, $profit, 0.001);
+        $this->assertEqualsWithDelta($profitAwal + 8000000 - 2500000, $profit, 0.001);
     }
 }

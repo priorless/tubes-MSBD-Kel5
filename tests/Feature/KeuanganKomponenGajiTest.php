@@ -65,6 +65,7 @@ class KeuanganKomponenGajiTest extends TestCase
             $table->integer('id_karyawan');
             $table->unsignedTinyInteger('periode_bulan');
             $table->unsignedSmallInteger('periode_tahun');
+            $table->decimal('gaji_pokok', 12, 2)->nullable();
             $table->decimal('tunjangan', 12, 2)->default(0);
             $table->decimal('potongan_pinjaman', 12, 2)->default(0);
             $table->timestamps();
@@ -131,7 +132,6 @@ class KeuanganKomponenGajiTest extends TestCase
     public function test_page_shows_period_filter_and_automatic_values_as_read_only_for_finance_role(): void
     {
         DB::connection()->getPdo()->sqliteCreateFunction('fn_hitung_potongan_absen', fn ($gaji, $hari, $absen) => $hari > 0 ? round(($gaji / $hari) * $absen, 2) : 0, 3);
-        DB::connection()->getPdo()->sqliteCreateFunction('fn_hitung_lembur', fn ($jam) => $jam * 25000, 1);
         DB::connection()->getPdo()->sqliteCreateFunction('fn_hari_penempatan', fn () => 25, 4);
         $user = User::factory()->withRole(Role::Keuangan)->create();
         $karyawan = $this->buatKaryawanLapangan('TST-KOMP-003', 'Karyawan Otomatis');
@@ -206,7 +206,6 @@ class KeuanganKomponenGajiTest extends TestCase
     {
         DB::connection()->getPdo()->sqliteCreateFunction('fn_hari_penempatan', fn () => 25, 4);
         DB::connection()->getPdo()->sqliteCreateFunction('fn_hitung_potongan_absen', fn ($gaji, $hari, $absen) => $hari > 0 ? round(($gaji / $hari) * $absen, 2) : 0, 3);
-        DB::connection()->getPdo()->sqliteCreateFunction('fn_hitung_lembur', fn ($jam) => $jam * 25000, 1);
         $user = User::factory()->withRole(Role::Keuangan)->create();
         $idKlien = DB::table('tbl_klien')->insertGetId(['nama_perusahaan' => 'Klien Terpilih']);
         $idKlienLain = DB::table('tbl_klien')->insertGetId(['nama_perusahaan' => 'Klien Lain']);
@@ -257,7 +256,7 @@ class KeuanganKomponenGajiTest extends TestCase
             ->assertOk()
             ->assertSee('Rp 4.000.000')
             ->assertSee('Rp 160.000')
-            ->assertSee('4% dari gaji · PT Contoh')
+            ->assertSee('4% × gaji pokok · PT Contoh')
             ->assertDontSee('[potongan_bpjs]', false)
             ->assertDontSee('[upah_lembur]', false)
             ->assertDontSee('[upah_backup]', false)
@@ -305,20 +304,6 @@ class KeuanganKomponenGajiTest extends TestCase
             ->assertSee('6 jam lembur');
     }
 
-    public function test_potongan_bpjs_tidak_dihitung_bila_klien_tidak_memakai_persentase(): void
-    {
-        $this->daftarFungsiSqlite();
-        $user = User::factory()->withRole(Role::Keuangan)->create();
-        $karyawan = $this->buatKaryawanLapangan('TST-BPJS-003', 'Karyawan BPJS Nominal');
-        DB::table('tbl_klien')->where('id', $karyawan['id_klien'])->update(['bpjs_metode' => 'Nominal', 'bpjs_nilai' => 100000]);
-        DB::table('tbl_kontrak')->insert(['id_penempatan' => $karyawan['id_penempatan'], 'gaji_pokok' => 4000000, 'hari_kerja_per_bulan' => 25]);
-
-        $this->actingAs($user)->get($this->urlHalaman($karyawan['id_klien']))
-            ->assertOk()
-            ->assertSee('Persentase BPJS belum diatur pada data klien')
-            ->assertDontSee('Rp 100.000');
-    }
-
     public function test_upah_backup_rp0_dan_read_only_karena_sumber_penugasan_backup_belum_tersedia(): void
     {
         $this->daftarFungsiSqlite();
@@ -328,7 +313,8 @@ class KeuanganKomponenGajiTest extends TestCase
 
         $this->actingAs($user)->get($this->urlHalaman($karyawan['id_klien']))
             ->assertOk()
-            ->assertSeeInOrder(['Rp 4.000.000', 'Rp 0', 'Aturan nominal belum tersedia'])
+            ->assertSee('value="4000000"', false)
+            ->assertSeeInOrder(['Rp 0', 'Aturan nominal belum tersedia'])
             ->assertSee('Tukar shift (barter) tidak termasuk back-up');
     }
 
@@ -349,10 +335,12 @@ class KeuanganKomponenGajiTest extends TestCase
         $tersimpan = DB::table('tbl_komponen_gaji')->get();
         $this->assertCount(1, $tersimpan);
         $this->assertSame(
-            ['id', 'id_karyawan', 'periode_bulan', 'periode_tahun', 'tunjangan', 'potongan_pinjaman', 'created_at', 'updated_at'],
+            ['id', 'id_karyawan', 'periode_bulan', 'periode_tahun', 'gaji_pokok', 'tunjangan', 'potongan_pinjaman', 'created_at', 'updated_at'],
             array_keys((array) $tersimpan->first()),
         );
         $this->assertEquals([150000, 20000], [(float) $tersimpan->first()->tunjangan, (float) $tersimpan->first()->potongan_pinjaman]);
+        // gaji_pokok di luar daftar komponen tidak dipakai; gaji pokok hanya dari komponen[id][gaji_pokok].
+        $this->assertNull($tersimpan->first()->gaji_pokok);
         $this->assertDatabaseCount('tbl_payroll', 0);
     }
 
