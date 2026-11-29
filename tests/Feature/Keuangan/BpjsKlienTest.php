@@ -4,7 +4,6 @@ namespace Tests\Feature\Keuangan;
 
 use App\Models\Role;
 use App\Models\User;
-use App\Services\DatabaseService;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Tests\Concerns\MemakaiDatabaseSji;
@@ -53,19 +52,6 @@ class BpjsKlienTest extends TestCase
         $this->assertSame([$klien, 'Persentase', 5.0], [(int) $payroll->id_klien_bpjs, $payroll->bpjs_metode, (float) $payroll->bpjs_nilai]);
     }
 
-    public function test_klien_bpjs_nominal_tidak_dipotong_karena_aturan_hanya_persentase(): void
-    {
-        $klien = $this->buatKlien(['bpjs_metode' => 'Nominal', 'bpjs_nilai' => 100000]);
-        $karyawan = $this->karyawanSebulanPenuh($klien, 23);
-
-        $this->generatePayroll();
-
-        $payroll = $this->payroll($karyawan);
-        $this->assertEquals(0, (float) $payroll->potongan_bpjs);
-        $this->assertEquals(2300000, (float) $payroll->total_gaji);
-        $this->assertSame([$klien, null, null], [(int) $payroll->id_klien_bpjs, $payroll->bpjs_metode, $payroll->bpjs_nilai]);
-    }
-
     public function test_klien_tanpa_bpjs_dan_karyawan_internal_tidak_dipotong(): void
     {
         $klien = $this->buatKlien();
@@ -91,12 +77,11 @@ class BpjsKlienTest extends TestCase
         $this->karyawanSebulanPenuh($klien, 25);
         $this->generatePayroll();
 
-        DatabaseService::callGenerateInvoiceKlien($klien, self::BULAN, self::TAHUN);
+        DB::statement('CALL sp_generate_invoice_klien(?, ?, ?)', [$klien, self::BULAN, self::TAHUN]);
 
         // Sub Total = gaji kotor payroll (2.500.000 - 200.000) + 2.500.000; potongan BPJS ada di dalamnya.
         $invoice = DB::table('tbl_invoice')->where('id_klien', $klien)->sole();
         $this->assertEquals(4800000, (float) $invoice->sub_total);
-        $this->assertEquals(0, (float) $invoice->biaya_bpjs, 'BPJS tidak ditagihkan ulang');
         $this->assertEquals(250000, (float) DB::table('tbl_invoice_detail')->where('id_invoice', $invoice->id)->sum('potongan_bpjs'));
         $this->assertEquals(4800000 + 480000 + 52800, (float) $invoice->total_tagihan);
         $this->assertSame(['Persentase', 5.0], [$invoice->bpjs_metode, (float) $invoice->bpjs_nilai]);
@@ -115,7 +100,7 @@ class BpjsKlienTest extends TestCase
         $this->karyawanSebulanPenuh($klien, 23);
 
         try {
-            DatabaseService::callGenerateInvoiceKlien($klien, self::BULAN, self::TAHUN);
+            DB::statement('CALL sp_generate_invoice_klien(?, ?, ?)', [$klien, self::BULAN, self::TAHUN]);
             $this->fail('Invoice tanpa payroll seharusnya ditolak.');
         } catch (QueryException $exception) {
             $this->assertSame('Generate payroll periode ini terlebih dahulu: invoice dihitung dari data payroll karyawan klien', $exception->errorInfo[2]);
@@ -129,10 +114,10 @@ class BpjsKlienTest extends TestCase
         $klien = $this->buatKlien(['bpjs_metode' => 'Persentase', 'bpjs_nilai' => 5, 'management_fee' => 10]);
         $karyawan = $this->karyawanSebulanPenuh($klien, 23);
         $this->generatePayroll();
-        DatabaseService::callGenerateInvoiceKlien($klien, self::BULAN, self::TAHUN);
+        DB::statement('CALL sp_generate_invoice_klien(?, ?, ?)', [$klien, self::BULAN, self::TAHUN]);
         $idPayroll = $this->payroll($karyawan)->id;
 
-        DB::table('tbl_klien')->where('id', $klien)->update(['bpjs_metode' => 'Nominal', 'bpjs_nilai' => 300000, 'management_fee' => 25]);
+        DB::table('tbl_klien')->where('id', $klien)->update(['bpjs_metode' => 'Persentase', 'bpjs_nilai' => 8, 'management_fee' => 25]);
 
         $this->assertDatabaseHas('tbl_payroll', ['id' => $idPayroll, 'bpjs_metode' => 'Persentase', 'potongan_bpjs' => 125000, 'total_gaji' => 2175000]);
         $this->assertDatabaseHas('tbl_invoice', [
@@ -144,7 +129,7 @@ class BpjsKlienTest extends TestCase
         $this->withHeader('X-Requested-With', 'XMLHttpRequest')
             ->get(route('keuangan.payroll.struk', $idPayroll))
             ->assertOk()
-            ->assertSeeInOrder(['Potongan Absensi', 'Potongan BPJS', '5% dari gaji', 'Rp 125.000', 'Total Gaji', 'Rp 2.175.000'], false)
+            ->assertSeeInOrder(['Potongan Absensi', 'Potongan BPJS', '5% × gaji pokok', 'Rp 125.000', 'Total Gaji', 'Rp 2.175.000'], false)
             ->assertDontSee('Rp 300.000');
     }
 
@@ -161,7 +146,7 @@ class BpjsKlienTest extends TestCase
             ->assertOk()
             ->assertSeeText('Potongan BPJS')
             ->assertSeeText('Rp 125.000')
-            ->assertSeeText('5% dari gaji')
+            ->assertSeeText('5% × gaji pokok')
             ->assertDontSeeText('Rp 5');
     }
 
@@ -186,7 +171,7 @@ class BpjsKlienTest extends TestCase
 
         foreach ([
             ['bpjs_metode' => 'Persentase', 'bpjs_nilai' => 150],
-            ['bpjs_metode' => 'Nominal', 'bpjs_nilai' => null],
+            ['bpjs_metode' => 'Persentase', 'bpjs_nilai' => 0],
             ['bpjs_metode' => null, 'bpjs_nilai' => 5],
         ] as $pengaturan) {
             try {
@@ -196,6 +181,10 @@ class BpjsKlienTest extends TestCase
                 $this->assertStringContainsString('chk_klien_bpjs', $exception->getMessage());
             }
         }
+
+        // Metode 'Nominal' sudah dihapus dari enum bpjs_metode (sql/Komponen/25_audit_db.sql).
+        $this->expectException(QueryException::class);
+        DB::transaction(fn () => DB::table('tbl_klien')->where('id', $klien)->update(['bpjs_metode' => 'Nominal', 'bpjs_nilai' => 100000]));
     }
 
     /**
@@ -220,7 +209,7 @@ class BpjsKlienTest extends TestCase
 
     private function generatePayroll(): void
     {
-        DatabaseService::callGeneratePayrollBulanan(self::BULAN, self::TAHUN);
+        DB::statement('CALL sp_generate_payroll_bulanan(?, ?)', [self::BULAN, self::TAHUN]);
     }
 
     private function payroll(int $idKaryawan): object

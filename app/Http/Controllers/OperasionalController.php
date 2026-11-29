@@ -104,7 +104,6 @@ class OperasionalController extends Controller
 
         return view('operasional.penempatan.show', [
             'penempatan' => $data,
-            'kontrak' => DB::table('tbl_kontrak')->where('id_penempatan', $penempatan)->orderByDesc('id')->first(['status']),
             'jadwalBulanIni' => $jadwalBulanIni,
             'namaBulan' => $awalBulan->locale('id')->translatedFormat('F Y'),
             'riwayatKaryawan' => DB::table('tbl_penempatan as p')
@@ -250,6 +249,7 @@ class OperasionalController extends Controller
         }
 
         try {
+            // Pengajuan backup shift yang terdampak rotasi dibatalkan trigger trg_penempatan_batalkan_backup.
             DatabaseService::callRotasiKaryawan(
                 $validated['id_penempatan_lama'],
                 $validated['id_klien_baru'],

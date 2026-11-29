@@ -150,7 +150,6 @@ class PenempatanPageTest extends TestCase
     public function test_detail_shows_placement_contract_schedule_and_history(): void
     {
         $this->createPlacementData();
-        DB::table('tbl_kontrak')->insert(['id_penempatan' => 101, 'status' => 'Aktif']);
         $this->createSchedule(101, '2026-11-03', 'Kerja', '08:00', '16:00');
         $this->createSchedule(101, '2026-11-04', 'Libur');
         $this->createPlacement(104, 1, 2, '2025-01-01', '2025-06-30', 'Selesai');
@@ -161,7 +160,8 @@ class PenempatanPageTest extends TestCase
             ->assertSeeText('Andi di PT Alpha')
             ->assertSeeTextInOrder(['Karyawan', 'Andi', 'SJI001', 'Satpam'])
             ->assertSeeTextInOrder(['Tempat kerja', 'PT Alpha', 'Pos Utama', '07:00–19:00'])
-            ->assertSeeTextInOrder(['Periode & kontrak', '01/01/2026', 'tanpa batas', 'Aktif', 'Status kontrak', 'Aktif'])
+            ->assertSeeTextInOrder(['Periode & kontrak', '01/01/2026', 'tanpa batas', 'Aktif'])
+            ->assertDontSeeText('Status kontrak')
             ->assertSeeText('1 hari kerja dan 1 hari libur sudah diatur.')
             ->assertSeeTextInOrder(['Riwayat penempatan Andi', 'PT Beta', '01/01/2025', '30/06/2025', 'Selesai'])
             ->assertSee('href="'.e(route('operasional.jadwal-kerja', ['id_karyawan' => 1])).'" class="btn-primary">Atur Jadwal</a>', false)
@@ -177,7 +177,7 @@ class PenempatanPageTest extends TestCase
             ->get(route('operasional.penempatan.show', 103))
             ->assertOk()
             ->assertSeeText('Status: Dirotasi')
-            ->assertSeeText('Belum ada kontrak')
+            ->assertDontSeeText('Status kontrak')
             ->assertDontSee('>Rotasi Karyawan</a>', false)
             ->assertDontSee('>Atur Jadwal</a>', false)
             ->assertDontSee(route('operasional.penempatan.akhiri', 103), false);

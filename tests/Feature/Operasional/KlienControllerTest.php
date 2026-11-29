@@ -191,13 +191,13 @@ class KlienControllerTest extends TestCase
 
         $this->actingAs($this->operasional())
             ->post(route('operasional.klien.store'), [
-                'kode_klien' => 'KL009', 'nama_perusahaan' => 'PT Baru', 'alamat' => 'Jl. Baru', 'pic_nama' => 'Pak Dodi',
-                'pic_telp' => '0812', 'status' => 'Aktif',
+                'nama_perusahaan' => 'PT Baru', 'alamat' => 'Jl. Baru', 'pic_nama' => 'Pak Dodi',
+                'pic_telp' => '081234567890', 'status' => 'Aktif',
             ])
             ->assertRedirect(route('operasional.klien.show', 1))
             ->assertSessionHas('success', 'Klien berhasil ditambahkan. Langkah berikutnya: buat penempatan karyawan untuk klien ini.');
 
-        $this->assertDatabaseHas('tbl_klien', ['kode_klien' => 'KL009', 'nama_perusahaan' => 'PT Baru']);
+        $this->assertDatabaseHas('tbl_klien', ['kode_klien' => 'KL001', 'nama_perusahaan' => 'PT Baru']);
     }
 
     public function test_form_is_grouped_into_three_sections_without_tutorial_text(): void
@@ -208,7 +208,9 @@ class KlienControllerTest extends TestCase
             ->get(route('operasional.klien.edit', 1))
             ->assertOk()
             ->assertSeeTextInOrder(['Informasi perusahaan', 'Kode Klien', 'Kontak perusahaan', 'Nama Penanggung Jawab (PIC)', 'Status kerja sama'])
-            ->assertSee('placeholder="Contoh: KL001"', false)
+            ->assertSeeText('Kode klien dibuat otomatis dan tidak dapat diubah.')
+            ->assertSeeText('gaji pokok karyawan yang ditempatkan di klien ini (tanpa lembur, tidak dikurangi potongan absensi)')
+            ->assertDontSee('name="kode_klien"', false)
             ->assertDontSeeText('1. Informasi perusahaan')
             ->assertDontSeeText('Orang yang dihubungi untuk urusan penempatan')
             ->assertSee('action="'.route('operasional.klien.update', 1).'"', false)
@@ -223,7 +225,7 @@ class KlienControllerTest extends TestCase
             ->post(route('operasional.klien.store'), [...$this->newClientInput('KL010'), 'management_fee' => '7,5'])
             ->assertRedirect(route('operasional.klien.show', 1));
 
-        $this->assertEquals(7.5, DB::table('tbl_klien')->where('kode_klien', 'KL010')->value('management_fee'));
+        $this->assertEquals(7.5, DB::table('tbl_klien')->where('nama_perusahaan', 'PT KL010')->value('management_fee'));
 
         $this->get(route('operasional.klien.show', 1))
             ->assertOk()
@@ -238,9 +240,9 @@ class KlienControllerTest extends TestCase
         $this->post(route('operasional.klien.store'), [...$this->newClientInput('KL011'), 'management_fee' => ''])->assertSessionHasNoErrors();
         $this->post(route('operasional.klien.store'), [...$this->newClientInput('KL012'), 'management_fee' => '0'])->assertSessionHasNoErrors();
 
-        $this->assertNull(DB::table('tbl_klien')->where('kode_klien', 'KL011')->value('management_fee'));
-        $this->assertEquals(0, DB::table('tbl_klien')->where('kode_klien', 'KL012')->value('management_fee'));
-        $this->assertNotNull(DB::table('tbl_klien')->where('kode_klien', 'KL012')->value('management_fee'));
+        $this->assertNull(DB::table('tbl_klien')->where('nama_perusahaan', 'PT KL011')->value('management_fee'));
+        $this->assertEquals(0, DB::table('tbl_klien')->where('nama_perusahaan', 'PT KL012')->value('management_fee'));
+        $this->assertNotNull(DB::table('tbl_klien')->where('nama_perusahaan', 'PT KL012')->value('management_fee'));
 
         $this->get(route('operasional.klien.show', 1))->assertSeeTextInOrder(['Management fee', 'Belum ditentukan']);
         $this->get(route('operasional.klien.show', 2))->assertSeeTextInOrder(['Management fee', '0,00%'])->assertDontSeeText('Belum ditentukan');
@@ -282,7 +284,7 @@ class KlienControllerTest extends TestCase
         $this->get(route('operasional.klien.edit', 1))
             ->assertOk()
             ->assertSee('name="management_fee"', false)
-            ->assertSeeTextInOrder(['Status kerja sama', 'Management Fee (opsional)']);
+            ->assertSeeTextInOrder(['Status kerja sama', 'Management Fee (opsional, dalam persen, contoh 15)']);
 
         $inputAlpha = [...$this->newClientInput('KL001'), 'nama_perusahaan' => 'PT Alpha'];
 
@@ -310,7 +312,7 @@ class KlienControllerTest extends TestCase
         $this->post(route('operasional.klien.store'), [...$this->newClientInput('KL014'), 'management_fee' => '5'])
             ->assertSessionHasNoErrors()
             ->assertRedirect();
-        $this->assertDatabaseHas('tbl_klien', ['kode_klien' => 'KL014']);
+        $this->assertDatabaseHas('tbl_klien', ['nama_perusahaan' => 'PT KL014']);
     }
 
     public function test_percentage_bpjs_is_saved_and_shown_on_the_detail(): void
@@ -322,25 +324,26 @@ class KlienControllerTest extends TestCase
             ->assertSessionHasNoErrors()
             ->assertRedirect(route('operasional.klien.show', 1));
 
-        $this->assertDatabaseHas('tbl_klien', ['kode_klien' => 'KL020', 'bpjs_metode' => 'Persentase', 'bpjs_nilai' => 4.5]);
+        $this->assertDatabaseHas('tbl_klien', ['nama_perusahaan' => 'PT KL020', 'bpjs_metode' => 'Persentase', 'bpjs_nilai' => 4.5]);
         $this->get(route('operasional.klien.show', 1))
             ->assertOk()
-            ->assertSeeTextInOrder(['BPJS', '4,5% dari gaji']);
+            ->assertSeeTextInOrder(['BPJS', '4,5% × gaji pokok']);
     }
 
-    public function test_fixed_bpjs_can_be_changed_and_cleared_from_the_edit_form(): void
+    public function test_bpjs_can_be_changed_and_cleared_from_the_edit_form(): void
     {
         $this->createClientData();
-        DB::table('tbl_klien')->where('id', 1)->update(['bpjs_metode' => 'Nominal', 'bpjs_nilai' => 100000]);
+        DB::table('tbl_klien')->where('id', 1)->update(['bpjs_metode' => 'Persentase', 'bpjs_nilai' => 3]);
         $this->actingAs($this->operasional());
         $inputAlpha = [...$this->newClientInput('KL001'), 'nama_perusahaan' => 'PT Alpha'];
 
         $this->get(route('operasional.klien.edit', 1))
             ->assertOk()
             ->assertSeeTextInOrder(['Pengaturan BPJS', 'Metode Perhitungan', 'Nilai BPJS'])
-            ->assertSee('value="Nominal" class="form-check" data-bpjs-metode checked', false)
-            ->assertSee('value="100000', false);
-        $this->get(route('operasional.klien.show', 1))->assertSeeTextInOrder(['BPJS', 'Rp 100.000 per tenaga']);
+            ->assertSee('value="Persentase" class="form-check" data-bpjs-metode checked', false)
+            ->assertDontSee('value="Nominal"', false)
+            ->assertSee('value="3', false);
+        $this->get(route('operasional.klien.show', 1))->assertSeeTextInOrder(['BPJS', '3% × gaji pokok']);
 
         $this->put(route('operasional.klien.update', 1), [...$inputAlpha, 'bpjs_metode' => 'Persentase', 'bpjs_nilai' => '5'])->assertSessionHasNoErrors();
         $this->assertDatabaseHas('tbl_klien', ['id' => 1, 'bpjs_metode' => 'Persentase', 'bpjs_nilai' => 5]);
@@ -357,8 +360,8 @@ class KlienControllerTest extends TestCase
     {
         return [
             'persentase di atas 100' => [['bpjs_metode' => 'Persentase', 'bpjs_nilai' => '100.01'], 'Persentase BPJS tidak boleh lebih dari 100%.'],
-            'nilai kosong' => [['bpjs_metode' => 'Nominal', 'bpjs_nilai' => ''], 'Nilai BPJS wajib diisi untuk metode yang dipilih.'],
-            'nominal nol' => [['bpjs_metode' => 'Nominal', 'bpjs_nilai' => '0'], 'Nilai BPJS harus lebih dari 0. Pilih "Tanpa BPJS" bila klien tidak memakai BPJS.'],
+            'nilai kosong' => [['bpjs_metode' => 'Persentase', 'bpjs_nilai' => ''], 'Nilai BPJS wajib diisi untuk metode yang dipilih.'],
+            'nilai nol' => [['bpjs_metode' => 'Persentase', 'bpjs_nilai' => '0'], 'Nilai BPJS harus lebih dari 0. Pilih "Tanpa BPJS" bila klien tidak memakai BPJS.'],
             'tiga desimal' => [['bpjs_metode' => 'Persentase', 'bpjs_nilai' => '4.555'], 'Nilai BPJS maksimal dua angka di belakang koma.'],
         ];
     }
@@ -397,8 +400,8 @@ class KlienControllerTest extends TestCase
     private function newClientInput(string $kode): array
     {
         return [
-            'kode_klien' => $kode, 'nama_perusahaan' => 'PT '.$kode, 'alamat' => 'Jl. Baru', 'pic_nama' => 'Pak Dodi',
-            'pic_telp' => '0812', 'status' => 'Aktif',
+            'nama_perusahaan' => 'PT '.$kode, 'alamat' => 'Jl. Baru', 'pic_nama' => 'Pak Dodi',
+            'pic_telp' => '081234567890', 'status' => 'Aktif',
         ];
     }
 
@@ -411,7 +414,7 @@ class KlienControllerTest extends TestCase
         $this->createTables();
         DB::table('tbl_klien')->insert([
             ['id' => 1, 'kode_klien' => 'KL001', 'nama_perusahaan' => 'PT Alpha', 'alamat' => 'Jl. Merdeka 1', 'pic_nama' => 'Bu Rina',
-                'pic_jabatan' => 'HRD Manager', 'pic_telp' => '0811', 'pic_email' => 'rina@alpha.test', 'status' => 'Aktif'],
+                'pic_jabatan' => 'HRD Manager', 'pic_telp' => '081100000000', 'pic_email' => 'rina@alpha.test', 'status' => 'Aktif'],
             ['id' => 2, 'kode_klien' => 'KL002', 'nama_perusahaan' => 'PT Beta', 'alamat' => 'Jl. Sudirman 2', 'pic_nama' => 'Pak Joko',
                 'pic_jabatan' => null, 'pic_telp' => '0822', 'pic_email' => null, 'status' => 'Nonaktif'],
         ]);

@@ -3,7 +3,6 @@
 namespace Tests\Feature\Keuangan;
 
 use App\Models\Role;
-use App\Services\DatabaseService;
 use App\Services\InvoiceKlienService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\QueryException;
@@ -55,7 +54,7 @@ class InvoiceKlienDokumenTest extends TestCase
         $this->karyawanDenganPayroll($klien, 4000000);
 
         try {
-            DatabaseService::callGenerateInvoiceKlien($klien, self::BULAN, self::TAHUN);
+            DB::statement('CALL sp_generate_invoice_klien(?, ?, ?)', [$klien, self::BULAN, self::TAHUN]);
             $this->fail('Invoice tanpa management fee seharusnya ditolak.');
         } catch (QueryException $exception) {
             $this->assertStringStartsWith('Management fee klien belum diatur', $exception->errorInfo[2]);
@@ -69,7 +68,7 @@ class InvoiceKlienDokumenTest extends TestCase
         $klien = $this->buatKlien(['nama_perusahaan' => 'PT Klien Dokumen', 'management_fee' => 6]);
         $this->karyawanDenganPayroll($klien, 4335198, ['total_lembur' => 173407, 'potongan_pinjaman' => 1000, 'potongan_bpjs' => 173408]);
         $this->karyawanDenganPayroll($klien, 4335198, ['potongan_pinjaman' => 188857, 'potongan_bpjs' => 173408]);
-        DatabaseService::callGenerateInvoiceKlien($klien, self::BULAN, self::TAHUN);
+        DB::statement('CALL sp_generate_invoice_klien(?, ?, ?)', [$klien, self::BULAN, self::TAHUN]);
         $invoice = DB::table('tbl_invoice')->where('id_klien', $klien)->sole();
 
         // Sub Total 8.843.803; fee 6% = 530.628; PPN 11% x fee = 58.369
@@ -84,7 +83,7 @@ class InvoiceKlienDokumenTest extends TestCase
         $html = view('keuangan.invoice.pdf', $dokumen)->render();
         foreach (['Tagihan Jasa Tenaga Kerja Bulan Mei 2099', $dokumen['nomorSurat'], 'SUB TOTAL', '8.843.803', 'MANAGEMENT FEE 6%',
             '530.628', '58.369', '9.432.800', 'INVOICE', 'DAFTAR GAJI', 'DI PT KLIEN DOKUMEN', 'PERIODE: 01 MEI 2099 S/D 31 MEI 2099',
-            'BPJS', '10112235428', '[Nama direktur belum tersedia]', 'Tidak ada pertukaran shift pada periode ini.'] as $teks) {
+            'BPJS', '10112235428', 'Djoned Djubaidi, S.T., M.H.', 'Gg. Aman No.26', 'Sitirejo II, Kec. Medan Amplas, Kota Medan, Sumatera Utara 20217', 'Tidak ada pertukaran shift pada periode ini.'] as $teks) {
             $this->assertStringContainsString($teks, $html);
         }
         $this->assertSame(3, substr_count($html, 'class="halaman'), 'Tiga bagian dokumen');
@@ -105,7 +104,7 @@ class InvoiceKlienDokumenTest extends TestCase
         foreach (range(1, 45) as $_) {
             $this->karyawanDenganPayroll($klien, 4000000);
         }
-        DatabaseService::callGenerateInvoiceKlien($klien, self::BULAN, self::TAHUN);
+        DB::statement('CALL sp_generate_invoice_klien(?, ?, ?)', [$klien, self::BULAN, self::TAHUN]);
         $invoice = DB::table('tbl_invoice')->where('id_klien', $klien)->sole();
         $dokumen = app(InvoiceKlienService::class)->dokumen($invoice->id);
 
@@ -117,34 +116,32 @@ class InvoiceKlienDokumenTest extends TestCase
         $this->assertEquals(180000000, $dokumen['totalLampiran']['biaya_tenaga_kerja']);
     }
 
-    public function test_catatan_tukar_shift_menampilkan_siapa_menggantikan_siapa_tanpa_biaya_tambahan(): void
+    public function test_catatan_backup_shift_menampilkan_siapa_menggantikan_siapa_tanpa_biaya_tambahan(): void
     {
         $klien = $this->buatKlien(['management_fee' => 0]);
         [$andi, $penempatanAndi] = $this->karyawanDenganPayroll($klien, 4000000, [], ['nama' => 'Andi Uji']);
-        [$budi, $penempatanBudi] = $this->karyawanDenganPayroll($klien, 4000000, [], ['nama' => 'Budi Uji']);
+        [$budi] = $this->karyawanDenganPayroll($klien, 4000000, [], ['nama' => 'Budi Uji']);
         $this->karyawanBerjadwal = [$andi, $budi];
         $jadwalAndi = $this->jadwal($penempatanAndi, '2099-05-12', '08:00:00', '16:00:00', 'Pagi');
-        $jadwalBudi = $this->jadwal($penempatanBudi, '2099-05-13', '16:00:00', '00:00:00', 'Siang');
-        DB::table('tbl_pertukaran_shift')->insert([
-            'id_karyawan_pengaju' => $andi, 'id_karyawan_rekan' => $budi,
-            'id_jadwal_pengaju' => $jadwalAndi, 'id_jadwal_rekan' => $jadwalBudi,
-            'tanggal_kerja' => '2099-05-12', 'tanggal_kerja_rekan' => '2099-05-13',
+        $idPengajuan = DB::table('tbl_pertukaran_shift')->insertGetId([
+            'id_karyawan_pengaju' => $andi, 'id_karyawan_rekan' => $budi, 'id_jadwal_pengaju' => $jadwalAndi,
+            'tanggal_kerja' => '2099-05-12', 'alasan' => 'Uji catatan',
             'snapshot_pengaju' => json_encode(['status' => 'Kerja', 'jam_masuk' => '08:00:00', 'jam_pulang' => '16:00:00', 'nama_shift_snapshot' => 'Pagi']),
-            'snapshot_rekan' => json_encode(['status' => 'Kerja', 'jam_masuk' => '16:00:00', 'jam_pulang' => '00:00:00', 'nama_shift_snapshot' => 'Siang']),
-            'alasan' => 'Uji catatan', 'status' => 'Disetujui', 'status_rekan' => 'Diterima',
+        ]);
+        DB::table('tbl_pertukaran_shift')->where('id', $idPengajuan)->update([
+            'status' => 'Disetujui', 'status_rekan' => 'Diterima', 'ditanggapi_rekan_pada' => now(),
             'diproses_oleh' => $this->loginSebagai(Role::Operasional)->id, 'diproses_pada' => now(),
         ]);
 
-        DatabaseService::callGenerateInvoiceKlien($klien, self::BULAN, self::TAHUN);
+        DB::statement('CALL sp_generate_invoice_klien(?, ?, ?)', [$klien, self::BULAN, self::TAHUN]);
         $invoice = DB::table('tbl_invoice')->where('id_klien', $klien)->sole();
         $dokumen = app(InvoiceKlienService::class)->dokumen($invoice->id);
 
         $this->assertSame([
             ['tanggal' => '12 Mei 2099', 'teks' => 'Budi Uji menggantikan Andi Uji (Pagi · 08:00–16:00)'],
-            ['tanggal' => '13 Mei 2099', 'teks' => 'Andi Uji menggantikan Budi Uji (Siang · 16:00–00:00)'],
         ], $dokumen['catatanTukarShift']);
-        $this->assertEquals(8000000, (float) $invoice->total_tagihan, 'Tukar shift tidak menambah tagihan');
-        $this->assertStringContainsString('Andi Uji menggantikan Budi Uji', view('keuangan.invoice.pdf', $dokumen)->render());
+        $this->assertEquals(8000000, (float) $invoice->total_tagihan, 'Backup shift tidak menambah tagihan');
+        $this->assertStringContainsString('Budi Uji menggantikan Andi Uji', view('keuangan.invoice.pdf', $dokumen)->render());
     }
 
     public function test_invoice_lama_tanpa_rincian_tidak_bisa_diunduh_sebagai_pdf(): void
@@ -173,8 +170,7 @@ class InvoiceKlienDokumenTest extends TestCase
         $id = $this->buatKaryawan('Lapangan', $karyawan);
         $idPenempatan = $this->buatPenempatan($id, $idKlien, '2099-05-01', null, [], $gaji, 25);
         $data = ['gaji_pokok' => $gaji, 'total_lembur' => 0, 'potongan_absen' => 0, ...$payroll];
-        $data['total_gaji'] = $data['gaji_pokok'] + $data['total_lembur'] - $data['potongan_absen']
-            - ($data['potongan_pinjaman'] ?? 0) - ($data['potongan_bpjs'] ?? 0);
+        // total_gaji kolom GENERATED STORED: dihitung database dari komponen di atas.
         DB::table('tbl_payroll')->insert(['id_karyawan' => $id, 'periode_bulan' => self::BULAN, 'periode_tahun' => self::TAHUN, ...$data]);
 
         return [$id, $idPenempatan];

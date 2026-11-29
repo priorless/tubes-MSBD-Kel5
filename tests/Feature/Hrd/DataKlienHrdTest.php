@@ -47,7 +47,7 @@ class DataKlienHrdTest extends TestCase
             ->assertSessionHas('success', 'Klien berhasil ditambahkan. Langkah berikutnya: buat penempatan karyawan untuk klien ini.');
 
         $this->assertDatabaseCount('tbl_klien', 1);
-        $this->assertDatabaseHas('tbl_klien', ['kode_klien' => 'KL020', 'nama_perusahaan' => 'PT KL020', 'status' => 'Aktif']);
+        $this->assertDatabaseHas('tbl_klien', ['kode_klien' => 'KL001', 'nama_perusahaan' => 'PT KL020', 'status' => 'Aktif']);
 
         $this->actingAs($this->operasional())
             ->get(route('operasional.klien.index'))
@@ -61,10 +61,9 @@ class DataKlienHrdTest extends TestCase
 
         $this->actingAs($this->hrd())
             ->from(route('hrd.klien.create'))
-            ->post(route('hrd.klien.store'), ['kode_klien' => 'KL001'])
+            ->post(route('hrd.klien.store'), [])
             ->assertRedirect(route('hrd.klien.create'))
             ->assertSessionHasErrors([
-                'kode_klien' => 'Kode klien sudah digunakan.',
                 'nama_perusahaan' => 'Nama perusahaan wajib diisi.',
                 'pic_telp' => 'Nomor telepon PIC wajib diisi.',
             ]);
@@ -121,17 +120,34 @@ class DataKlienHrdTest extends TestCase
         $this->assertDatabaseHas('tbl_klien', ['id' => 1, 'kode_klien' => 'KL001', 'nama_perusahaan' => 'PT Alpha Baru', 'status' => 'Nonaktif']);
     }
 
-    public function test_hrd_deletes_an_unused_client_and_returns_to_the_hrd_list(): void
+    public function test_hrd_sidebar_shows_data_klien_as_active_and_operasional_keeps_its_own_menu(): void
+    {
+        $this->createClientData();
+        $navigasi = static function (string $html): string {
+            preg_match('/<nav[^>]*aria-label="Menu utama"[^>]*>(.*?)<\/nav>/s', $html, $nav);
+
+            return $nav[1] ?? '';
+        };
+
+        $navHrd = $navigasi($this->actingAs($this->hrd())->get(route('hrd.klien.show', 1))->assertOk()->getContent());
+        $this->assertMatchesRegularExpression('/<a href="'.preg_quote(route('hrd.klien.index'), '/').'"[^>]*aria-current="page"/s', $navHrd);
+        $this->assertStringNotContainsString(route('operasional.klien.index'), $navHrd);
+
+        $navOperasional = $navigasi($this->actingAs($this->operasional())->get(route('operasional.klien.index'))->assertOk()->getContent());
+        $this->assertStringContainsString('href="'.route('operasional.klien.index').'"', $navOperasional);
+        $this->assertStringNotContainsString(route('hrd.klien.index'), $navOperasional);
+    }
+
+    public function test_hrd_cannot_delete_a_client(): void
     {
         $this->createTables();
         DB::table('tbl_klien')->insert(['id' => 5, ...$this->clientInput('KL005')]);
 
         $this->actingAs($this->hrd())
-            ->delete(route('hrd.klien.destroy', 5))
-            ->assertRedirect(route('hrd.klien.index'))
-            ->assertSessionHas('success', 'Data klien berhasil dihapus.');
+            ->delete('/hrd/klien/5')
+            ->assertStatus(405);
 
-        $this->assertDatabaseMissing('tbl_klien', ['id' => 5]);
+        $this->assertDatabaseHas('tbl_klien', ['id' => 5]);
     }
 
     #[TestWith([Role::Keuangan])]
@@ -152,8 +168,8 @@ class DataKlienHrdTest extends TestCase
     private function clientInput(string $kode): array
     {
         return [
-            'kode_klien' => $kode, 'nama_perusahaan' => 'PT '.$kode, 'alamat' => 'Jl. Baru', 'pic_nama' => 'Pak Dodi',
-            'pic_telp' => '0812', 'status' => 'Aktif',
+            'nama_perusahaan' => 'PT '.$kode, 'alamat' => 'Jl. Baru', 'pic_nama' => 'Pak Dodi',
+            'pic_telp' => '081234567890', 'status' => 'Aktif',
         ];
     }
 
@@ -165,7 +181,7 @@ class DataKlienHrdTest extends TestCase
         $this->createTables();
         DB::table('tbl_klien')->insert([
             'id' => 1, 'kode_klien' => 'KL001', 'nama_perusahaan' => 'PT Alpha', 'alamat' => 'Jl. Merdeka 1', 'pic_nama' => 'Bu Rina',
-            'pic_jabatan' => 'HRD Manager', 'pic_telp' => '0811', 'pic_email' => 'rina@alpha.test', 'status' => 'Aktif',
+            'pic_jabatan' => 'HRD Manager', 'pic_telp' => '081100000000', 'pic_email' => 'rina@alpha.test', 'status' => 'Aktif',
         ]);
         $this->createPlacement(101, $this->createEmployee('SJI001', 'Andi', $this->createService('Satpam')), 1, '2026-01-01');
     }

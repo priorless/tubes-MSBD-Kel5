@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Hrd\KaryawanController;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
@@ -34,7 +35,7 @@ class HrdModulTest extends TestCase
         }
 
         DB::beginTransaction();
-        Storage::fake('public');
+        Storage::fake(KaryawanController::DISK_FOTO);
 
         // Semua route HRD wajib login sebagai role HRD; akun ini ikut di-rollback di tearDown().
         $this->actingAs(User::factory()->withRole(Role::Hrd)->create());
@@ -67,12 +68,14 @@ class HrdModulTest extends TestCase
 
         $karyawan = DB::table('tbl_karyawan')->where('nip', 'TST-001')->first();
         $this->assertSame('Tersedia', $karyawan->status);
-        $this->assertTrue(Storage::disk('public')->exists($karyawan->foto));
+        $this->assertTrue(Storage::disk(KaryawanController::DISK_FOTO)->exists($karyawan->foto));
 
         $akun = DB::table('tbl_users')->where('id_karyawan', $karyawan->id)->get();
         $this->assertCount(1, $akun);
         $this->assertSame('TST-001', $akun[0]->username);
-        $this->assertSame(hash('sha256', 'TST-001'), $akun[0]->password, 'Akun harus berasal dari trigger (SHA2), bukan bcrypt PHP.');
+        // Akun dibuat trigger (hash bcrypt terkunci), lalu aplikasi mengisi password awal bcrypt(NIP) (sql/Komponen/25).
+        $this->assertTrue(Hash::check('TST-001', $akun[0]->password));
+        $this->assertTrue((bool) $akun[0]->must_change_password);
         $this->assertDatabaseMissing('tbl_users', ['username' => 'tidakbolehdipakai']);
     }
 
@@ -86,41 +89,25 @@ class HrdModulTest extends TestCase
         $response->assertRedirect(route('hrd.karyawan.create'));
         $response->assertSessionHas('error', 'Operasi ditolak oleh aturan database: Karyawan Lapangan wajib dipilih jenis layanannya');
         $this->assertDatabaseMissing('tbl_karyawan', ['nip' => 'TST-001']);
-        $this->assertEmpty(Storage::disk('public')->allFiles(), 'Foto harus dihapus bila insert ditolak.');
+        $this->assertEmpty(Storage::disk(KaryawanController::DISK_FOTO)->allFiles(), 'Foto harus dihapus bila insert ditolak.');
     }
 
-    public function test_signal_trigger_internal_tanpa_gaji_tampil_sebagai_notifikasi(): void
+    public function test_tambah_karyawan_internal_ditolak_validasi_dan_tidak_membuat_akun_staf(): void
     {
-        $response = $this->post(route('hrd.karyawan.store'), $this->dataKaryawan(['kategori' => 'Internal']));
-
-        $response->assertSessionHas('error', 'Operasi ditolak oleh aturan database: Karyawan Internal wajib diisi gaji_pokoknya');
-        $this->assertDatabaseMissing('tbl_karyawan', ['nip' => 'TST-001']);
-    }
-
-    public function test_karyawan_internal_dengan_akun_staf_yang_dipilih_hrd(): void
-    {
-        $idRoleKeuangan = DB::table('tbl_roles')->where('nama_role', 'Keuangan')->value('id');
-
-        $response = $this->post(route('hrd.karyawan.store'), $this->dataKaryawan([
+        $response = $this->from(route('hrd.karyawan.create'))->post(route('hrd.karyawan.store'), $this->dataKaryawan([
             'kategori' => 'Internal',
             'gaji_pokok' => 6000000,
             'buat_akun' => '1',
-            'id_role' => $idRoleKeuangan,
+            'id_role' => DB::table('tbl_roles')->where('nama_role', 'Keuangan')->value('id'),
             'username' => 'staf.keuangan.tst',
             'password' => 'rahasia123',
             'password_confirmation' => 'rahasia123',
         ]));
 
-        $response->assertRedirect(route('hrd.karyawan.index'));
-
-        $karyawan = DB::table('tbl_karyawan')->where('nip', 'TST-001')->first();
-        $this->assertSame('Aktif', $karyawan->status);
-        $this->assertNull($karyawan->id_jenis_layanan);
-
-        $akun = DB::table('tbl_users')->where('id_karyawan', $karyawan->id)->first();
-        $this->assertSame('staf.keuangan.tst', $akun->username);
-        $this->assertSame($idRoleKeuangan, $akun->id_role);
-        $this->assertTrue(Hash::check('rahasia123', $akun->password));
+        $response->assertRedirect(route('hrd.karyawan.create'));
+        $response->assertSessionHasErrors(['kategori' => 'Karyawan baru hanya dapat didaftarkan dengan kategori Lapangan.']);
+        $this->assertDatabaseMissing('tbl_karyawan', ['nip' => 'TST-001']);
+        $this->assertDatabaseMissing('tbl_users', ['username' => 'staf.keuangan.tst']);
     }
 
     public function test_validasi_berbahasa_indonesia(): void
@@ -281,25 +268,38 @@ class HrdModulTest extends TestCase
         $response->assertDontSee('Staf Kantor TST');
     }
 
-    public function test_hapus_karyawan_yang_punya_riwayat_ditolak_dengan_pesan(): void
+    public function test_nonaktifkan_karyawan_dengan_penempatan_aktif_ditolak_dengan_pesan(): void
+    {
+        $id = $this->buatKaryawanLangsung();
+        $idKlien = DB::table('tbl_klien')->insertGetId([
+            'kode_klien' => 'TSTHRD01', 'nama_perusahaan' => 'Klien Uji HRD', 'alamat' => 'Jl. Uji', 'pic_nama' => 'PIC', 'pic_telp' => '0800', 'status' => 'Aktif',
+        ]);
+        DB::table('tbl_penempatan')->insert([
+            'id_karyawan' => $id, 'id_klien' => $idKlien, 'lokasi_kerja' => 'Pos Uji', 'jam_datang' => '08:00:00', 'jam_pulang' => '16:00:00',
+            'tgl_mulai' => '2026-01-05', 'status' => 'Aktif',
+        ]);
+
+        $this->from(route('hrd.karyawan.index'))
+            ->delete(route('hrd.karyawan.destroy', $id))
+            ->assertRedirect(route('hrd.karyawan.index'))
+            ->assertSessionHas('error', 'Karyawan Karyawan Uji masih memiliki penempatan aktif. Selesaikan penempatannya terlebih dahulu.');
+
+        $this->assertDatabaseHas('tbl_karyawan', ['id' => $id, 'status' => 'Tersedia']);
+        $this->assertDatabaseHas('tbl_users', ['id_karyawan' => $id, 'status' => User::StatusAktif]);
+    }
+
+    public function test_nonaktifkan_karyawan_mempertahankan_data_riwayat_dan_menonaktifkan_akun(): void
     {
         $id = $this->buatKaryawanLangsung();
         DB::table('tbl_sertifikat')->insert(['id_karyawan' => $id, 'nama_dokumen' => 'KTA', 'tgl_terbit' => '2025-01-01', 'tgl_kadaluarsa' => '2027-01-01']);
 
-        $this->delete(route('hrd.karyawan.destroy', $id))->assertSessionHas('error');
+        $this->delete(route('hrd.karyawan.destroy', $id))
+            ->assertRedirect(route('hrd.karyawan.index'))
+            ->assertSessionHas('success', 'Karyawan Karyawan Uji berhasil dinonaktifkan.');
 
-        $this->assertDatabaseHas('tbl_karyawan', ['id' => $id]);
-        $this->assertDatabaseHas('tbl_users', ['id_karyawan' => $id]);
-    }
-
-    public function test_hapus_karyawan_tanpa_riwayat_ikut_menghapus_akun(): void
-    {
-        $id = $this->buatKaryawanLangsung();
-
-        $this->delete(route('hrd.karyawan.destroy', $id))->assertSessionHas('success');
-
-        $this->assertDatabaseMissing('tbl_karyawan', ['id' => $id]);
-        $this->assertDatabaseMissing('tbl_users', ['id_karyawan' => $id]);
+        $this->assertDatabaseHas('tbl_karyawan', ['id' => $id, 'nip' => 'TST-001', 'status' => 'Nonaktif']);
+        $this->assertDatabaseHas('tbl_users', ['id_karyawan' => $id, 'username' => 'TST-001', 'status' => User::StatusNonaktif]);
+        $this->assertDatabaseHas('tbl_sertifikat', ['id_karyawan' => $id, 'nama_dokumen' => 'KTA']);
     }
 
     public function test_semua_halaman_hrd_dapat_dibuka(): void

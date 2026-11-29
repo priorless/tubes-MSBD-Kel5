@@ -1,8 +1,11 @@
 -- ============================================================
 -- sql/final/08_data_awal.sql — Data awal: tbl_roles, tbl_jenis_layanan, migrations (agar php artisan migrate tidak mengulang migrasi)
--- Diekspor dari database db_sji (MySQL 8) setelah Finalisasi Tahap 1–10. DEFINER dihapus agar bisa diimpor
--- di komputer lain. Urutan impor: lihat sql/README.md.
+-- Diekspor dari database db_sji (MySQL 8) setelah migration terakhir (sql/Komponen/27). DEFINER dihapus agar bisa
+-- diimpor di komputer lain. Urutan impor: lihat sql/README.md.
 -- ============================================================
+
+-- Charset koneksi saat impor: klien mysql di Windows memakai cp850 bila tidak diatur.
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 LOCK TABLES `tbl_roles` WRITE;
 INSERT INTO `tbl_roles` (`id`, `nama_role`, `deskripsi`) VALUES (1,'HRD','Rekrutmen, data karyawan, dokumen');
@@ -13,9 +16,9 @@ INSERT INTO `tbl_roles` (`id`, `nama_role`, `deskripsi`) VALUES (5,'CEO','Monito
 UNLOCK TABLES;
 
 LOCK TABLES `tbl_jenis_layanan` WRITE;
-INSERT INTO `tbl_jenis_layanan` (`id`, `nama_layanan`, `tarif_dasar`, `tarif_tagihan_klien`, `deskripsi`) VALUES (1,'Satpam',3500000.00,4500000.00,'Layanan keamanan lingkungan');
-INSERT INTO `tbl_jenis_layanan` (`id`, `nama_layanan`, `tarif_dasar`, `tarif_tagihan_klien`, `deskripsi`) VALUES (2,'Driver',3200000.00,4200000.00,'Layanan pengemudi operasional');
-INSERT INTO `tbl_jenis_layanan` (`id`, `nama_layanan`, `tarif_dasar`, `tarif_tagihan_klien`, `deskripsi`) VALUES (3,'Cleaning Service',2800000.00,3700000.00,'Layanan kebersihan gedung');
+INSERT INTO `tbl_jenis_layanan` (`id`, `nama_layanan`, `tarif_dasar`, `deskripsi`) VALUES (1,'Satpam',3500000.00,'Layanan keamanan lingkungan');
+INSERT INTO `tbl_jenis_layanan` (`id`, `nama_layanan`, `tarif_dasar`, `deskripsi`) VALUES (2,'Driver',3200000.00,'Layanan pengemudi operasional');
+INSERT INTO `tbl_jenis_layanan` (`id`, `nama_layanan`, `tarif_dasar`, `deskripsi`) VALUES (3,'Cleaning Service',2800000.00,'Layanan kebersihan gedung');
 UNLOCK TABLES;
 
 LOCK TABLES `migrations` WRITE;
@@ -66,4 +69,15 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (54,'2026_11_23_060
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (56,'2026_11_23_062404_finalisasi_tahap7_teknologi_lanjutan',23);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (58,'2026_11_23_063356_finalisasi_tahap8_role_aplikasi',24);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (60,'2026_11_23_064517_finalisasi_tahap10_perbaikan_hari_tanpa_jadwal',25);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (62,'2026_11_23_081550_log_append_only',26);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (64,'2026_11_23_082124_perbaikan_jadwal_event_sertifikat',27);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (66,'2026_11_23_085129_arus_kas_dari_transaksi',28);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (67,'2026_11_25_043434_gaji_pokok_komponen_gaji',29);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (68,'2026_11_25_140336_backup_shift_dan_integritas_absensi',29);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (69,'2026_11_27_212431_sertifikat_ketidakhadiran_dan_integritas_absensi',30);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (70,'2026_11_27_220209_alpha_otomatis_shift_tanpa_absensi',30);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (71,'2026_11_27_235157_pindahkan_foto_karyawan_ke_disk_privat',30);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (76,'2026_11_29_051929_audit_database_keamanan_relasi_dan_pph21',31);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (78,'2026_11_29_060937_kode_klien_otomatis',32);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (80,'2026_11_29_063052_selesai_penempatan_hapus_jadwal',33);
 UNLOCK TABLES;

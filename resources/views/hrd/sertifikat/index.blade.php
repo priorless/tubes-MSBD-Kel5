@@ -46,20 +46,25 @@
                             <td>{{ \Illuminate\Support\Carbon::parse($item->tgl_terbit)->format('d/m/Y') }}</td>
                             <td>{{ \Illuminate\Support\Carbon::parse($item->tgl_kadaluarsa)->format('d/m/Y') }}</td>
                             <td>
-                                @if ((int) $item->sisa_hari === 0)
+                                @if ($item->status === 'Kadaluarsa')
                                     <span class="badge badge-danger">Kedaluwarsa</span>
+                                @elseif ((int) $item->sisa_hari === 0)
+                                    <span class="badge badge-danger">Berakhir hari ini</span>
                                 @else
                                     <span class="badge badge-{{ $item->sisa_hari < $batasHari ? 'danger' : 'success' }}">{{ $item->sisa_hari }} hari</span>
                                 @endif
                             </td>
                             <td>
                                 @if ($item->file_upload)
-                                    <a href="{{ asset('storage/'.$item->file_upload) }}" target="_blank" rel="noopener" class="font-medium text-sji-biru hover:underline">Lihat</a>
+                                    <a href="{{ route('sertifikat.berkas', $item->id) }}" target="_blank" rel="noopener" class="font-medium text-sji-biru hover:underline">Lihat</a>
+                                    <span class="text-gray-300">&middot;</span>
+                                    <a href="{{ route('sertifikat.berkas', ['sertifikat' => $item->id, 'unduh' => 1]) }}" class="font-medium text-sji-biru hover:underline">Unduh</a>
                                 @else
                                     <span class="text-gray-400">&mdash;</span>
                                 @endif
                             </td>
-                            <td class="text-right">
+                            <td class="whitespace-nowrap text-right">
+                                <a href="{{ route('hrd.sertifikat.edit', $item->id) }}" class="btn-secondary btn-sm">Edit</a>
                                 <form action="{{ route('hrd.sertifikat.destroy', $item->id) }}" method="POST" class="inline" onsubmit="return confirm('Hapus dokumen ini?')">
                                     @csrf
                                     @method('DELETE')

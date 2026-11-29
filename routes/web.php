@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\BerandaController;
+use App\Http\Controllers\BerkasDokumenController;
+use App\Http\Controllers\CatatanDriverController;
 use App\Http\Controllers\Ceo\KlienController as KlienCeoController;
 use App\Http\Controllers\Ceo\LogAktivitasController;
 use App\Http\Controllers\CeoController;
@@ -10,6 +12,10 @@ use App\Http\Controllers\Hrd\AbsensiKaryawanController;
 use App\Http\Controllers\Hrd\DashboardController as HrdDashboardController;
 use App\Http\Controllers\Hrd\KaryawanController;
 use App\Http\Controllers\Hrd\KetidakhadiranController;
+use App\Http\Controllers\Hrd\KoreksiCheckOutController;
+use App\Http\Controllers\Hrd\KoreksiJamLemburController;
+use App\Http\Controllers\Hrd\MonitoringTenagaKerjaController;
+use App\Http\Controllers\Hrd\PengajuanKetidakhadiranController;
 use App\Http\Controllers\Hrd\PoolKaryawanController;
 use App\Http\Controllers\Hrd\SertifikatController;
 use App\Http\Controllers\KeuanganController;
@@ -23,9 +29,13 @@ use App\Http\Controllers\Operasional\RekapOperasionalController;
 use App\Http\Controllers\Operasional\TemplateJadwalController;
 use App\Http\Controllers\Operasional\TemplateShiftController;
 use App\Http\Controllers\OperasionalController;
+use App\Http\Controllers\TenagaKerja\KoreksiCheckOutController as PengajuanKoreksiCheckOutController;
 use App\Http\Controllers\TenagaKerja\LaporanAktivitasController;
 use App\Http\Controllers\TenagaKerja\PembatalanTukarShiftController;
+use App\Http\Controllers\TenagaKerja\PengajuanKetidakhadiranController as PengajuanKetidakhadiranKaryawanController;
 use App\Http\Controllers\TenagaKerja\PengajuanTukarShiftController;
+use App\Http\Controllers\TenagaKerja\SertifikatSayaController;
+use App\Http\Controllers\TenagaKerja\TanggapanBackupShiftController;
 use App\Http\Controllers\TenagaKerjaController;
 use App\Http\Controllers\UserManagementController;
 use App\Http\Middleware\PastikanKaryawan;
@@ -64,6 +74,18 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
         ->whereIn('jenis', ['awal', 'akhir'])
         ->name('absensi.p2h.foto');
 
+    // Berkas sertifikat & bukti ketidakhadiran (disk privat): hanya karyawan pemilik atau HRD — dicek di controller.
+    Route::get('/sertifikat/{sertifikat}/berkas', [BerkasDokumenController::class, 'sertifikat'])
+        ->whereNumber('sertifikat')
+        ->name('sertifikat.berkas');
+    // Foto profil karyawan (disk privat): hanya karyawan pemilik atau HRD — dicek di controller.
+    Route::get('/karyawan/{karyawan}/foto', [BerkasDokumenController::class, 'fotoKaryawan'])
+        ->whereNumber('karyawan')
+        ->name('karyawan.foto');
+    Route::get('/ketidakhadiran/{pengajuan}/bukti', [BerkasDokumenController::class, 'ketidakhadiran'])
+        ->whereNumber('pengajuan')
+        ->name('ketidakhadiran.bukti');
+
     /* =====================================================================
      * Manajemen User (CEO & HRD)
      * ===================================================================== */
@@ -93,10 +115,20 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
         Route::get('absensi-karyawan/karyawan/cari', [AbsensiKaryawanController::class, 'cariKaryawan'])->name('absensi.karyawan.cari');
         Route::get('absensi-karyawan/rekap/pdf', [AbsensiKaryawanController::class, 'exportPdf'])->name('absensi.rekap.pdf');
         Route::get('absensi-karyawan', AbsensiKaryawanController::class)->name('absensi');
+        Route::get('absensi-karyawan/{absensi}', [AbsensiKaryawanController::class, 'show'])->whereNumber('absensi')->name('absensi.detail');
+        Route::patch('absensi-karyawan/{absensi}/jam-lembur', KoreksiJamLemburController::class)->whereNumber('absensi')->name('absensi.jam-lembur');
         Route::post('absensi-karyawan/ketidakhadiran', KetidakhadiranController::class)->name('absensi.ketidakhadiran');
-        Route::resource('sertifikat', SertifikatController::class)->only(['index', 'create', 'store', 'destroy']);
+        Route::get('koreksi-check-out', [KoreksiCheckOutController::class, 'index'])->name('koreksi-check-out.index');
+        Route::patch('koreksi-check-out/{koreksi}', [KoreksiCheckOutController::class, 'update'])->whereNumber('koreksi')->name('koreksi-check-out.update');
+        Route::get('pengajuan-ketidakhadiran', [PengajuanKetidakhadiranController::class, 'index'])->name('ketidakhadiran.index');
+        Route::patch('pengajuan-ketidakhadiran/{pengajuan}', [PengajuanKetidakhadiranController::class, 'update'])->whereNumber('pengajuan')->name('ketidakhadiran.update');
+
+        Route::resource('sertifikat', SertifikatController::class)->only(['index', 'create', 'store', 'edit', 'update', 'destroy'])
+            ->whereNumber('sertifikat');
+        Route::get('monitoring-tenaga-kerja', MonitoringTenagaKerjaController::class)->name('monitoring');
+        Route::get('catatan-driver', CatatanDriverController::class)->name('catatan-driver');
         // Data Klien: controller & tampilan yang sama dengan Operasional (satu sumber data tbl_klien).
-        Route::resource('klien', KlienController::class);
+        Route::resource('klien', KlienController::class)->except(['destroy']);
         Route::patch('klien/{klien}/status', [KlienController::class, 'updateStatus'])->whereNumber('klien')->name('klien.status');
     });
 
@@ -107,7 +139,8 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
         Route::get('beranda', BerandaOperasionalController::class)->name('beranda');
         Route::get('rekap', [RekapOperasionalController::class, 'index'])->name('rekap.index');
         Route::get('rekap/ekspor', [RekapOperasionalController::class, 'export'])->name('rekap.export');
-        Route::resource('klien', KlienController::class);
+        Route::get('catatan-driver', CatatanDriverController::class)->name('catatan-driver');
+        Route::resource('klien', KlienController::class)->except(['destroy']);
         Route::patch('klien/{klien}/status', [KlienController::class, 'updateStatus'])->whereNumber('klien')->name('klien.status');
         Route::get('jadwal-kerja', JadwalKerjaController::class)->name('jadwal-kerja');
         Route::get('jadwal-kerja/template-shift', [TemplateShiftController::class, 'index'])
@@ -202,19 +235,35 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
             Route::post('/absensi/check-in', 'checkIn')->middleware('throttle:10,1')->name('absensi.check-in');
             Route::post('/absensi/check-out', 'checkOut')->middleware('throttle:10,1')->name('absensi.check-out');
 
-            // Tukar shift (roker) dengan rekan: pengajuan langsung ke Operasional, dan pembatalan oleh pengaju.
+            // Backup shift (roker 1 arah): pengaju meminta rekan menggantikan shift -> rekan menanggapi -> Operasional.
             Route::get('/tukar-shift', 'tukarShift')->name('tukar-shift.index');
             Route::post('/tukar-shift', PengajuanTukarShiftController::class)->middleware('throttle:10,1')->name('tukar-shift.store');
             Route::patch('/tukar-shift/{pertukaranShift}/batalkan', PembatalanTukarShiftController::class)
                 ->whereNumber('pertukaranShift')->middleware('throttle:10,1')->name('tukar-shift.batalkan');
+            Route::patch('/tukar-shift/{pertukaranShift}/tanggapi', TanggapanBackupShiftController::class)
+                ->whereNumber('pertukaranShift')->middleware('throttle:10,1')->name('tukar-shift.tanggapi');
 
-            // Laporan aktivitas: monitoring per jam (Satpam/Cleaning Service) & perjalanan (Driver).
+            Route::get('/jadwal', 'jadwal')->name('jadwal');
+
+            // Laporan aktivitas: monitoring kapan saja (Satpam/Cleaning Service) & catatan perjalanan (Driver).
             Route::post('/absensi/laporan', [LaporanAktivitasController::class, 'store'])->middleware('throttle:20,1')->name('laporan.store');
             Route::post('/absensi/laporan/{laporanAktivitas}/koreksi', [LaporanAktivitasController::class, 'koreksi'])
                 ->whereNumber('laporanAktivitas')->middleware('throttle:20,1')->name('laporan.koreksi');
 
             Route::get('/riwayat-absensi', 'riwayat')->name('riwayat');
-            Route::get('/riwayat-absensi/unduh', 'riwayatCsv')->name('riwayat.unduh');
+            Route::get('/riwayat-absensi/unduh', 'riwayatPdf')->name('riwayat.unduh');
+
+            Route::get('/koreksi-check-out', [PengajuanKoreksiCheckOutController::class, 'index'])->name('koreksi-check-out.index');
+            Route::post('/koreksi-check-out', [PengajuanKoreksiCheckOutController::class, 'store'])->middleware('throttle:10,1')->name('koreksi-check-out.store');
+
+            // Izin/Sakit/Cuti diajukan karyawan, diputuskan HRD.
+            Route::get('/ketidakhadiran', [PengajuanKetidakhadiranKaryawanController::class, 'index'])->name('ketidakhadiran.index');
+            Route::post('/ketidakhadiran', [PengajuanKetidakhadiranKaryawanController::class, 'store'])->middleware('throttle:10,1')->name('ketidakhadiran.store');
+            Route::patch('/ketidakhadiran/{pengajuan}/batalkan', [PengajuanKetidakhadiranKaryawanController::class, 'batalkan'])
+                ->whereNumber('pengajuan')->middleware('throttle:10,1')->name('ketidakhadiran.batalkan');
+
+            // Sertifikat Saya: hanya lihat; penambahan sertifikat dilakukan HRD.
+            Route::get('/sertifikat', SertifikatSayaController::class)->name('sertifikat');
 
             Route::get('/slip-gaji', 'slipGaji')->name('slip-gaji');
 

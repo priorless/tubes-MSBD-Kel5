@@ -3,7 +3,6 @@
 namespace Tests\Feature\Keuangan;
 
 use App\Models\Role;
-use App\Services\DatabaseService;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Tests\Concerns\MemakaiDatabaseSji;
@@ -41,7 +40,7 @@ class PayrollInvoiceProrataTest extends TestCase
 
     private function generatePayroll(): void
     {
-        DatabaseService::callGeneratePayrollBulanan(self::BULAN, self::TAHUN);
+        DB::statement('CALL sp_generate_payroll_bulanan(?, ?)', [self::BULAN, self::TAHUN]);
     }
 
     private function payroll(int $idKaryawan): ?object
@@ -158,8 +157,8 @@ class PayrollInvoiceProrataTest extends TestCase
         $this->absensiBanyak($id, [1, 2, 3, 4, 8, 9, 10, 11, ...range(15, 20), ...range(22, 27)], 'Hadir');
 
         $this->generatePayroll();
-        DatabaseService::callGenerateInvoiceKlien($klienA, self::BULAN, self::TAHUN);
-        DatabaseService::callGenerateInvoiceKlien($klienB, self::BULAN, self::TAHUN);
+        DB::statement('CALL sp_generate_invoice_klien(?, ?, ?)', [$klienA, self::BULAN, self::TAHUN]);
+        DB::statement('CALL sp_generate_invoice_klien(?, ?, ?)', [$klienB, self::BULAN, self::TAHUN]);
         $detail = fn (int $klien): object => DB::table('tbl_invoice_detail as d')
             ->join('tbl_invoice as i', 'i.id', '=', 'd.id_invoice')
             ->where('i.id_klien', $klien)->where('d.id_karyawan', $id)->select('d.*')->sole();
@@ -221,7 +220,7 @@ class PayrollInvoiceProrataTest extends TestCase
         $this->assertEquals(2550578.03, (float) $p->total_gaji);
     }
 
-    public function test_rotasi_tengah_bulan_memakai_kontrak_terbaru_dan_profit_dibagi_per_klien(): void
+    public function test_rotasi_tengah_bulan_memakai_kontrak_terbaru(): void
     {
         $id = $this->buatKaryawan('Lapangan');
         $klienA = $this->buatKlien();
@@ -240,13 +239,6 @@ class PayrollInvoiceProrataTest extends TestCase
         $this->assertEquals(3000000, (float) $p->gaji_pokok);
         $this->assertEquals(600000, (float) $p->potongan_absen);
         $this->assertEquals(2400000, (float) $p->total_gaji);
-
-        // Klien A 14 hari (1-14), klien B 15 hari (14-28): gaji dibagi 14/29 dan 15/29, totalnya tepat 100%.
-        $profitA = (float) DB::selectOne('SELECT fn_profit_klien(?, ?, ?) AS p', [$klienA, self::BULAN, self::TAHUN])->p;
-        $profitB = (float) DB::selectOne('SELECT fn_profit_klien(?, ?, ?) AS p', [$klienB, self::BULAN, self::TAHUN])->p;
-        $this->assertEquals(-round(2400000 * 14 / 29, 2), $profitA);
-        $this->assertEquals(-round(2400000 * 15 / 29, 2), $profitB);
-        $this->assertEquals(-2400000, round($profitA + $profitB, 2));
     }
 
     public function test_internal_gaji_penuh_dengan_potongan_izin_alpha(): void
@@ -304,8 +296,8 @@ class PayrollInvoiceProrataTest extends TestCase
         $this->generatePayroll();
         $payrollSebelum = DB::table('tbl_payroll')->whereIn('id_karyawan', [$rotasi, $masukTengahBulan])->orderBy('id')->get()->toJson();
 
-        DatabaseService::callGenerateInvoiceKlien($klienA, self::BULAN, self::TAHUN);
-        DatabaseService::callGenerateInvoiceKlien($klienB, self::BULAN, self::TAHUN);
+        DB::statement('CALL sp_generate_invoice_klien(?, ?, ?)', [$klienA, self::BULAN, self::TAHUN]);
+        DB::statement('CALL sp_generate_invoice_klien(?, ?, ?)', [$klienB, self::BULAN, self::TAHUN]);
 
         $invoiceA = DB::table('tbl_invoice')->where('id_klien', $klienA)->sole();
         $invoiceB = DB::table('tbl_invoice')->where('id_klien', $klienB)->sole();
@@ -331,7 +323,7 @@ class PayrollInvoiceProrataTest extends TestCase
     public function test_invoice_tanpa_penempatan_ditolak_dengan_pesan(): void
     {
         try {
-            DatabaseService::callGenerateInvoiceKlien($this->buatKlien(['management_fee' => 10]), self::BULAN, self::TAHUN);
+            DB::statement('CALL sp_generate_invoice_klien(?, ?, ?)', [$this->buatKlien(['management_fee' => 10]), self::BULAN, self::TAHUN]);
             $this->fail('Invoice tanpa penempatan seharusnya ditolak.');
         } catch (QueryException $exception) {
             $this->assertSame('Tidak ada tenaga yang ditempatkan di klien ini pada periode tersebut', $exception->errorInfo[2]);

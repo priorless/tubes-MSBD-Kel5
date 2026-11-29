@@ -134,7 +134,7 @@ class KlienController extends Controller
     {
         $existingClient = DB::table('tbl_klien')->where('id', $klien)->firstOrFail();
 
-        $validated = $request->validate($this->validationRules($request, $existingClient->id), $this->validationMessages($request));
+        $validated = $request->validate($this->validationRules($request), $this->validationMessages($request));
 
         try {
             DB::table('tbl_klien')->where('id', $existingClient->id)->update($validated);
@@ -147,23 +147,6 @@ class KlienController extends Controller
         }
 
         return redirect()->route($this->ruteKlien().'.show', $existingClient->id)->with('success', 'Data klien berhasil diperbarui.');
-    }
-
-    public function destroy(int $klien): RedirectResponse
-    {
-        $existingClient = DB::table('tbl_klien')->where('id', $klien)->firstOrFail();
-
-        try {
-            DB::table('tbl_klien')->where('id', $existingClient->id)->delete();
-        } catch (QueryException $exception) {
-            if ((string) ($exception->errorInfo[0] ?? $exception->getCode()) !== '23000') {
-                throw $exception;
-            }
-
-            return back()->with('error', 'Klien tidak dapat dihapus karena masih digunakan pada data operasional.');
-        }
-
-        return redirect()->route($this->ruteKlien().'.index')->with('success', 'Data klien berhasil dihapus.');
     }
 
     /**
@@ -219,19 +202,19 @@ class KlienController extends Controller
 
     /**
      * Aturan validasi tambah/ubah klien. Management Fee: kosong = belum ditentukan (NULL), 0 = tanpa fee,
-     * maksimal dua angka desimal; koma desimal ("7,5") diterima dan diubah menjadi titik.
+     * maksimal dua angka desimal; koma desimal ("7,5") diterima dan diubah menjadi titik. Kode klien tidak diisi
+     * pengguna: dibuat trigger trg_klien_kode_otomatis (sql/Komponen/26).
      *
      * @return array<string, list<mixed>>
      */
-    private function validationRules(Request $request, ?int $abaikanIdKlien = null): array
+    private function validationRules(Request $request): array
     {
         $aturan = [
-            'kode_klien' => ['bail', 'required', 'string', 'max:10', Rule::unique('tbl_klien', 'kode_klien')->ignore($abaikanIdKlien)],
             'nama_perusahaan' => ['bail', 'required', 'string', 'max:150'],
             'alamat' => ['bail', 'required', 'string'],
             'pic_nama' => ['bail', 'required', 'string', 'max:100'],
             'pic_jabatan' => ['nullable', 'string', 'max:50'],
-            'pic_telp' => ['bail', 'required', 'string', 'max:15'],
+            'pic_telp' => ['bail', 'required', 'string', 'max:15', 'regex:/^\+?[0-9]{8,14}$/'],
             'pic_email' => ['nullable', 'email', 'max:100'],
             'status' => ['required', Rule::in(['Aktif', 'Nonaktif'])],
         ];
@@ -267,11 +250,9 @@ class KlienController extends Controller
             $request->merge(['bpjs_nilai' => str_replace(',', '.', trim($request->input('bpjs_nilai')))]);
         }
 
-        $batasAtas = $request->input('bpjs_metode') === 'Persentase' ? 'max:100' : 'max:9999999999.99';
-
         return [
-            'bpjs_metode' => ['nullable', Rule::in(['Persentase', 'Nominal'])],
-            'bpjs_nilai' => ['bail', 'nullable', 'required_with:bpjs_metode', 'numeric', 'decimal:0,2', 'gt:0', $batasAtas],
+            'bpjs_metode' => ['nullable', Rule::in(['Persentase'])],
+            'bpjs_nilai' => ['bail', 'nullable', 'required_with:bpjs_metode', 'numeric', 'decimal:0,2', 'gt:0', 'max:100'],
         ];
     }
 
@@ -290,12 +271,7 @@ class KlienController extends Controller
             'bpjs_nilai.numeric' => 'Nilai BPJS harus berupa angka.',
             'bpjs_nilai.decimal' => 'Nilai BPJS maksimal dua angka di belakang koma.',
             'bpjs_nilai.gt' => 'Nilai BPJS harus lebih dari 0. Pilih "Tanpa BPJS" bila klien tidak memakai BPJS.',
-            'bpjs_nilai.max' => $request->input('bpjs_metode') === 'Persentase'
-                ? 'Persentase BPJS tidak boleh lebih dari 100%.'
-                : 'Nominal BPJS terlalu besar.',
-            'kode_klien.required' => 'Kode klien wajib diisi.',
-            'kode_klien.max' => 'Kode klien maksimal 10 karakter.',
-            'kode_klien.unique' => 'Kode klien sudah digunakan.',
+            'bpjs_nilai.max' => 'Persentase BPJS tidak boleh lebih dari 100%.',
             'nama_perusahaan.required' => 'Nama perusahaan wajib diisi.',
             'nama_perusahaan.max' => 'Nama perusahaan maksimal 150 karakter.',
             'alamat.required' => 'Alamat wajib diisi.',
@@ -304,6 +280,7 @@ class KlienController extends Controller
             'pic_jabatan.max' => 'Jabatan PIC maksimal 50 karakter.',
             'pic_telp.required' => 'Nomor telepon PIC wajib diisi.',
             'pic_telp.max' => 'Nomor telepon PIC maksimal 15 karakter.',
+            'pic_telp.regex' => 'Nomor telepon PIC hanya boleh berisi angka (8–14 digit), boleh diawali tanda +.',
             'pic_email.email' => 'Alamat email PIC tidak valid.',
             'pic_email.max' => 'Alamat email PIC maksimal 100 karakter.',
             'status.required' => 'Status klien wajib dipilih.',

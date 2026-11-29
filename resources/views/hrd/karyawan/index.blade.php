@@ -7,19 +7,13 @@
 @section('title', 'Data Karyawan')
 
 @section('content')
-    <x-ui.page-header title="Data Karyawan" description="Daftar karyawan SJI, baik karyawan lapangan maupun staf internal.">
+    <x-ui.page-header title="Data Karyawan" description="Daftar data karyawan SJI.">
         <a href="{{ route('hrd.karyawan.create') }}" class="btn-primary">+ Tambah Karyawan</a>
     </x-ui.page-header>
 
     <div class="card overflow-hidden">
         <form method="GET" action="{{ route('hrd.karyawan.index') }}" class="grid grid-cols-1 gap-3 border-b border-gray-200 bg-gray-50 px-6 py-4 md:grid-cols-12">
-            <input type="search" name="q" value="{{ request('q') }}" class="form-input md:col-span-5" placeholder="Cari nama atau NIP" aria-label="Cari nama atau NIP">
-            <select name="kategori" class="form-input md:col-span-3" aria-label="Filter kategori">
-                <option value="">Semua kategori</option>
-                @foreach (['Lapangan', 'Internal'] as $kategori)
-                    <option value="{{ $kategori }}" @selected(request('kategori') === $kategori)>{{ $kategori }}</option>
-                @endforeach
-            </select>
+            <input type="search" name="q" value="{{ request('q') }}" class="form-input md:col-span-8" placeholder="Cari nama atau NIP" aria-label="Cari nama atau NIP">
             <select name="status" class="form-input md:col-span-2" aria-label="Filter status">
                 <option value="">Semua status</option>
                 @foreach (array_keys($warnaStatus) as $status)
@@ -33,14 +27,14 @@
             <table class="table">
                 <thead>
                     <tr>
-                        <th>Karyawan</th>
-                        <th>Kategori</th>
-                        <th>Layanan / Gaji Pokok</th>
-                        <th>Kontak</th>
-                        <th>Jaminan Kesehatan</th>
-                        <th>Status</th>
-                        <th>Akun Login</th>
-                        <th class="text-right">Aksi</th>
+                        <th class="min-w-56">Karyawan</th>
+                        <th class="min-w-36">Layanan</th>
+                        <th class="min-w-36 text-right">Gaji Pokok</th>
+                        <th class="min-w-44">Kontak</th>
+                        <th class="min-w-40">Jaminan Kesehatan</th>
+                        <th class="min-w-28">Status</th>
+                        <th class="min-w-32">Akun Login</th>
+                        <th class="min-w-32 text-right">Aksi</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -52,12 +46,12 @@
                                         <button type="button"
                                                 class="size-9 shrink-0 cursor-zoom-in overflow-hidden rounded-full transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sji-biru"
                                                 data-foto-karyawan
-                                                data-foto-url="{{ asset('storage/'.$item->foto) }}"
+                                                data-foto-url="{{ route('karyawan.foto', $item->id) }}"
                                                 data-foto-nama="{{ $item->nama }}"
                                                 aria-haspopup="dialog"
                                                 aria-controls="fotoKaryawanModal"
                                                 aria-label="Lihat foto {{ $item->nama }}">
-                                            <img src="{{ asset('storage/'.$item->foto) }}" alt="" class="size-9 rounded-full object-cover">
+                                            <img src="{{ route('karyawan.foto', $item->id) }}" alt="" class="size-9 rounded-full object-cover">
                                         </button>
                                     @else
                                         <span class="flex size-9 items-center justify-center rounded-full bg-gray-200 text-sm font-semibold text-gray-500">{{ mb_substr($item->nama, 0, 1) }}</span>
@@ -68,12 +62,12 @@
                                     </div>
                                 </div>
                             </td>
-                            <td><span class="badge badge-{{ $item->kategori === 'Internal' ? 'dark' : 'info' }}">{{ $item->kategori }}</span></td>
-                            <td class="whitespace-nowrap">
-                                @if ($item->kategori === 'Lapangan')
-                                    {{ $item->nama_layanan ?? '—' }}
+                            <td class="whitespace-nowrap">{{ $item->nama_layanan ?: '-' }}</td>
+                            <td class="whitespace-nowrap text-right">
+                                @if ($item->gaji_pokok_tampil !== null)
+                                    Rp {{ number_format((float) $item->gaji_pokok_tampil, 0, ',', '.') }}
                                 @else
-                                    Rp {{ number_format((float) $item->gaji_pokok, 0, ',', '.') }}
+                                    -
                                 @endif
                             </td>
                             <td class="whitespace-nowrap">
@@ -100,12 +94,14 @@
                             <td>
                                 <div class="flex justify-end gap-2">
                                     <a href="{{ route('hrd.karyawan.edit', $item->id) }}" class="btn-secondary btn-sm">Ubah</a>
+                                    @if ($item->status !== 'Nonaktif')
                                     <form action="{{ route('hrd.karyawan.destroy', $item->id) }}" method="POST"
-                                          onsubmit="return confirm(@js('Hapus karyawan '.$item->nama.' beserta akun loginnya?'))">
+                                          onsubmit="return confirm(@js('Nonaktifkan karyawan '.$item->nama.' beserta akun loginnya?'))">
                                         @csrf
                                         @method('DELETE')
-                                        <button type="submit" class="btn-outline-danger btn-sm">Hapus</button>
+                                        <button type="submit" class="btn-outline-danger btn-sm">Nonaktifkan</button>
                                     </form>
+                                    @endif
                                 </div>
                             </td>
                         </tr>

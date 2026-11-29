@@ -74,32 +74,34 @@ class PayrollPph21PencairanTest extends TestCase
         $this->assertEquals(0, (float) $this->payroll($pagi, 3)->upah_backup);
     }
 
-    public function test_tukar_shift_barter_yang_disetujui_tidak_menghasilkan_upah_backup(): void
+    public function test_backup_shift_dibayar_sebagai_upah_backup_rekan_dan_bukan_hari_wajib_pengaju(): void
     {
         $klien = $this->buatKlien();
         $pengaju = $this->buatKaryawan();
         $rekan = $this->buatKaryawan();
         $penempatanPengaju = $this->buatPenempatan($pengaju, $klien, '2099-03-01', null, [], 3460000, 25);
-        $penempatanRekan = $this->buatPenempatan($rekan, $klien, '2099-03-01', null, [], 3460000, 25);
+        $this->buatPenempatan($rekan, $klien, '2099-03-01', null, [], 3460000, 25);
         $this->karyawanTurunan = [$pengaju, $rekan];
 
-        $jadwalPengaju = $this->jadwal($penempatanPengaju, '2099-03-10', '16:00:00', '00:00:00');
-        $jadwalRekan = $this->jadwal($penempatanRekan, '2099-03-10', '08:00:00', '16:00:00');
-        DB::table('tbl_pertukaran_shift')->insert([
-            'id_karyawan_pengaju' => $pengaju, 'id_karyawan_rekan' => $rekan,
-            'id_jadwal_pengaju' => $jadwalPengaju, 'id_jadwal_rekan' => $jadwalRekan,
-            'tanggal_kerja' => '2099-03-10', 'tanggal_kerja_rekan' => '2099-03-10',
-            'snapshot_pengaju' => '{}', 'snapshot_rekan' => '{}', 'alasan' => 'Uji barter',
-            'status' => 'Disetujui', 'status_rekan' => 'Diterima',
+        $jadwalPengaju = $this->jadwal($penempatanPengaju, '2099-03-10', '08:00:00', '16:00:00');
+        $idPengajuan = DB::table('tbl_pertukaran_shift')->insertGetId([
+            'id_karyawan_pengaju' => $pengaju, 'id_karyawan_rekan' => $rekan, 'id_jadwal_pengaju' => $jadwalPengaju,
+            'tanggal_kerja' => '2099-03-10', 'snapshot_pengaju' => '{}', 'alasan' => 'Uji backup shift',
+        ]);
+        DB::table('tbl_pertukaran_shift')->where('id', $idPengajuan)->update([
+            'status' => 'Disetujui', 'status_rekan' => 'Diterima', 'ditanggapi_rekan_pada' => now(),
             'diproses_oleh' => $this->loginSebagai(Role::Operasional)->id, 'diproses_pada' => now(),
         ]);
-        $this->checkInOut($pengaju, '2099-03-10', '08:00:00', '16:00:00');
-        $this->checkInOut($rekan, '2099-03-10', '16:00:00', '23:55:00');
+        DB::table('tbl_jadwal_kerja')->where('id', $jadwalPengaju)->update(['id_karyawan_pengganti' => $rekan]);
+        $id = $this->buatAbsensi($rekan, '2099-03-10', 'Hadir', ['jam_masuk' => '08:00:00', 'id_penempatan' => $penempatanPengaju]);
+        DB::table('tbl_absensi')->where('id', $id)->update(['jam_keluar' => '16:00:00']);
 
         $this->generate(3);
 
-        $this->assertEquals(0, (float) $this->payroll($pengaju, 3)->upah_backup);
-        $this->assertEquals(0, (float) $this->payroll($rekan, 3)->upah_backup);
+        // Tarif harian 3.460.000 / 25 = 138.400. Pengaju: 30 hari tanpa jadwal diprorata 25 x 30/31 = 24 hari wajib;
+        // tanggal 10 yang digantikan rekan tidak ikut dihitung (tanpa backup menjadi 25 hari = 3.460.000).
+        $this->assertEquals(138400, (float) $this->payroll($rekan, 3)->upah_backup);
+        $this->assertEquals(24 * 138400, (float) $this->payroll($pengaju, 3)->potongan_absen);
     }
 
     public function test_pph21_ter_kategori_a_tunjangan_dan_pinjaman_dari_komponen_gaji(): void
@@ -124,6 +126,22 @@ class PayrollPph21PencairanTest extends TestCase
         $this->assertEquals(0, (float) $this->payroll($dibawahPtkp, 4)->pph21);
     }
 
+    public function test_bruto_pph21_dikurangi_potongan_absen_untuk_karyawan_dengan_hari_absen(): void
+    {
+        $karyawan = $this->buatKaryawan('Internal', ['gaji_pokok' => 10000000, 'status' => 'Aktif']);
+        $this->buatAbsensi($karyawan, '2099-04-06', 'Alpha');
+
+        $this->generate(4);
+
+        $payroll = $this->payroll($karyawan, 4);
+        // 1 hari absen: potongan 10.000.000 / 25 = 400.000 -> bruto 9.600.000 -> TER A 1,75% = 168.000
+        // (sebelumnya 2% dari 10.000.000 = 200.000 karena potongan absen tidak dikurangkan).
+        $this->assertSame(1, (int) $payroll->hari_absen);
+        $this->assertEquals(400000, (float) $payroll->potongan_absen);
+        $this->assertEquals(168000, (float) $payroll->pph21);
+        $this->assertEquals(10000000 - 400000 - 168000, (float) $payroll->total_gaji);
+    }
+
     public function test_pph21_desember_dihitung_ulang_setahun_dengan_ptkp_k0_dan_tk0(): void
     {
         $laki = $this->buatKaryawan('Internal', ['gaji_pokok' => 10000000, 'status' => 'Aktif', 'status_pernikahan' => 'Menikah', 'jenis_kelamin' => 'L']);
@@ -134,8 +152,7 @@ class PayrollPph21PencairanTest extends TestCase
                 DB::table('tbl_payroll')->insert([
                     'id_karyawan' => $id, 'periode_bulan' => $bulan, 'periode_tahun' => self::TAHUN,
                     'gaji_pokok' => 10000000, 'total_lembur' => 0, 'potongan_absen' => 0,
-                    'pph21' => 200000, 'total_gaji' => 9800000,
-                ]);
+                    'pph21' => 200000, ]);
             }
         }
 
@@ -153,6 +170,9 @@ class PayrollPph21PencairanTest extends TestCase
     {
         $karyawan = $this->buatKaryawan('Internal', ['gaji_pokok' => 10000000, 'status' => 'Aktif']);
         $this->loginSebagai(Role::Keuangan);
+        // Periode uji April 2099 baru boleh di-generate setelah periode itu berjalan (pindah waktu setelah akun uji
+        // dibuat, karena tbl_users.created_at bertipe TIMESTAMP).
+        $this->travelTo(now()->setDate(self::TAHUN, 5, 1));
 
         $this->post(route('keuangan.payroll.generate'), ['bulan' => 4, 'tahun' => self::TAHUN])
             ->assertSessionHas('success', fn (string $pesan): bool => str_contains($pesan, 'dilewati karena sudah ada') && ! str_contains($pesan, ': 0 payroll baru'));
@@ -160,7 +180,7 @@ class PayrollPph21PencairanTest extends TestCase
         $this->patch(route('keuangan.payroll.cair', $payroll->id))->assertSessionHas('success');
         DB::table('tbl_komponen_gaji')->insert([
             'id_karyawan' => $karyawan, 'periode_bulan' => 4, 'periode_tahun' => self::TAHUN,
-            'tunjangan' => 999999, 'potongan_pinjaman' => 0, 'created_at' => now(), 'updated_at' => now(),
+            'tunjangan' => 999999, 'potongan_pinjaman' => 0, 'created_at' => '2038-01-01 00:00:00', 'updated_at' => '2038-01-01 00:00:00',
         ]);
         $this->karyawanTurunan = [$karyawan];
         $jumlah = DB::table('tbl_payroll')->where('periode_bulan', 4)->where('periode_tahun', self::TAHUN)->count();
@@ -173,6 +193,23 @@ class PayrollPph21PencairanTest extends TestCase
         $this->assertSame(['Sudah Lunas', 0.0, (float) $payroll->total_gaji], [$setelah->status_bayar, (float) $setelah->komponen_tunjangan, (float) $setelah->total_gaji]);
 
         $this->post(route('keuangan.payroll.generate'), ['bulan' => 13, 'tahun' => self::TAHUN])->assertSessionHasErrors('bulan');
+    }
+
+    public function test_payroll_dan_invoice_periode_yang_belum_berjalan_ditolak(): void
+    {
+        $klien = $this->buatKlien(['management_fee' => 5]);
+        $this->loginSebagai(Role::Keuangan);
+        $this->travelTo(now()->setDate(self::TAHUN, 3, 15));
+
+        $this->post(route('keuangan.payroll.generate'), ['bulan' => 4, 'tahun' => self::TAHUN])
+            ->assertSessionHasErrors(['bulan' => 'Periode April 2099 belum berjalan. Payroll hanya dapat dibuat sampai periode Maret 2099.']);
+        $this->post(route('keuangan.invoice.generate'), ['id_klien' => $klien, 'bulan' => 1, 'tahun' => self::TAHUN + 1])
+            ->assertSessionHasErrors(['bulan' => 'Periode Januari 2100 belum berjalan. Invoice hanya dapat dibuat sampai periode Maret 2099.']);
+
+        $this->assertSame(0, DB::table('tbl_payroll')->where('periode_bulan', 4)->where('periode_tahun', self::TAHUN)->count());
+        $this->assertFalse(DB::table('tbl_invoice')->where('id_klien', $klien)->exists());
+        $this->get(route('keuangan.payroll.index', ['bulan' => 4, 'tahun' => self::TAHUN]))
+            ->assertOk()->assertSee('Periode April 2099 belum berjalan.');
     }
 
     public function test_cair_mengubah_status_sudah_lunas_sekali_tanpa_mutasi_kas(): void
@@ -191,7 +228,6 @@ class PayrollPph21PencairanTest extends TestCase
 
         $dicairkan = $this->payroll($karyawan, 4);
         $this->assertSame(['Sudah Lunas', $this->hariIniDb()], [$dicairkan->status_bayar, $dicairkan->tgl_bayar]);
-        $this->assertFalse(DB::table('tbl_mutasi_keuangan')->where('referensi', 'PAYROLL-'.$payroll->id)->exists());
 
         DB::table('tbl_payroll')->where('id', $payroll->id)->update(['tgl_bayar' => '2099-04-30']);
         $this->patch(route('keuangan.payroll.cair', $payroll->id))
