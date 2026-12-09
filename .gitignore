@@ -31,3 +31,9 @@ backup_*.sql
 db_sji*.sql
 !sql/db_sji_kosong.sql
 .env.testing
+
+CLAUDE.md
+AGENTS.md
+.claude/
+boost.json
+.mcp.json
